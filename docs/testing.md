@@ -1,5 +1,17 @@
 # Verification evidence
 
+## Milestone 6 follow-up — 2026-10-06
+
+The unchanged application and validation tools were checked again on macOS ARM64: Python 3.12.14 passed all 562 portable cases, with one live Windows test deselected. The clean installed-wheel validator again passed the benign/review/partial walkthroughs with expected findings 0/13/11 and exits 0/0/3. No live endpoint collection was performed.
+
+After the documentation updates, a new local verification wheel was built and installed offline into another fresh Python 3.12 environment. Its isolated validation ran from outside the checkout and passed all three samples; dependency integrity passed. All 41 Python/template files and the updated README metadata matched the source. This was a verification build, not a new published release.
+
+The only local Windows VM is ARM64, outside the declared x64 target. The hosted Windows workflow has not run yet.
+
+Visual print inspection was not completed. Evidence inside initially closed disclosure sections remains a specific visual-review target.
+
+**Milestone 6 remains incomplete.** Required evidence still includes the Windows CI matrix, ordinary/elevated Windows 10/11 x64 walkthroughs with reviewed source coverage, actual print/PDF inspection, and final release verification/versioning after any resulting fixes. The version remains `0.5.0`; the historical Milestone 5 release is unchanged.
+
 ## Milestone 6 — validation tooling in progress
 
 Checked on 2026-10-05 on macOS ARM64. The Milestone 5 ZIP and wheel were compared with their release source; all 83 tracked files and all 41 wheel Python/template files matched. The unchanged baseline passed 544 tests on Python 3.12.14, with the live Windows test deselected.

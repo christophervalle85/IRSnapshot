@@ -1,5 +1,7 @@
 # Verification evidence
 
+Dated results below describe the environments and source revisions actually exercised. Earlier platform status is superseded by later execution records.
+
 ## Milestone 6 — LocalAccounts correction, 2026-10-15
 
 Windows 10/11 x64 desktop privilege checks remain unverified. Hosted Server results do not establish desktop coverage.
@@ -64,8 +66,6 @@ Windows 10/11 x64 ordinary/elevated desktop sessions and visual print inspection
 The unchanged application and validation tools were checked again on macOS ARM64: Python 3.12.14 passed all 562 portable cases, with one live Windows test deselected. The clean installed-wheel validator again passed the benign/review/partial walkthroughs with expected findings 0/13/11 and exits 0/0/3. No live endpoint collection was performed.
 
 After the documentation updates, a new local verification wheel was built and installed offline into another fresh Python 3.12 environment. Its isolated validation ran from outside the checkout and passed all three samples; dependency integrity passed. All 41 Python/template files and the updated README metadata matched the source. This was a verification build, not a new published release.
-
-The only local Windows VM is ARM64, outside the declared x64 target. The hosted Windows workflow has not run yet.
 
 Visual print inspection was not completed. Evidence inside initially closed disclosure sections remains a specific visual-review target.
 

@@ -1,4 +1,4 @@
-# IRSnapshot v1.0 architecture
+# Architecture and implementation
 
 Status: Milestones 1–5 are implemented; Milestone 6 has passing hosted Windows checks, with desktop and print validation still pending. See README and testing.md for current capabilities and verification.
 
@@ -8,7 +8,7 @@ IRSnapshot collects a bounded, point-in-time Windows triage snapshot, applies ex
 
 Use Python 3.12+, Typer, Rich, Pydantic v2, psutil, Jinja2, and pytest. Standard-library modules cover registry access, subprocesses, Windows path syntax, identifiers, timestamps, logging, and file output. There is no runtime web access, service, remote agent, remediation, payload execution, or monitoring loop. No Linux or macOS collectors will be implemented. Pure analysis tests can run on the development host without implying support for those operating systems.
 
-The collection layer uses psutil for process/network/service data; winreg for Run keys and profile-path discovery; small standard-library Windows API adapters where needed; fixed, read-only PowerShell queries for users, scheduled tasks, and shortcut metadata. This balances readable code with native data sources.
+The collection layer uses psutil for process/network/service data; winreg for Run keys and profile-path discovery; small standard-library Windows API adapters where needed; fixed, read-only PowerShell queries for users, scheduled tasks, and shortcut metadata. The adapter boundaries keep native sources independently testable.
 
 Alternatives considered:
 
@@ -18,11 +18,11 @@ Alternatives considered:
 | PowerShell for nearly all collection | Consistent inventory transport | Larger JSON/process boundary and more subprocess dependence | Keep only where it improves reliability |
 | Direct Win32/COM throughout | Detailed control | Much more interop code and testing than the current collection scope requires | Reserve for specific gaps |
 
-Target environment: Windows 10/11 x64 with 64-bit Python and Windows PowerShell 5.1. Windows Server compatibility is best effort until exercised. Unsupported Python architecture fails with an actionable message. Collection works without elevation where permissions permit; elevation is optional, recorded, and never requested automatically.
+Target endpoint environment: Windows 10/11 x64 with 64-bit Python and Windows PowerShell 5.1. Live collection and installed commands have passed on elevated Windows Server 2025 x64; Windows 10/11 desktop sessions remain unverified. Unsupported Python architecture fails with an actionable message. Collection works without elevation where permissions permit; elevation is optional, recorded, and never requested automatically.
 
 ## 2. Repository structure
 
-Every Python package directory shown includes an `__init__.py`. Templates live inside the installed package so wheel installations retain HTML reporting.
+Every Python package directory shown includes an `__init__.py`. The HTML template ships inside the reporting package so wheel installations retain standalone reporting.
 
 ```text
 IRSnapshot/
@@ -118,7 +118,7 @@ Runtime dependencies are Typer, Rich, Pydantic, psutil, Jinja2. Test/build depen
 
 ## 3. Pydantic model contract
 
-The tables below specify the data model. `T?` means `T | None`, with a default of `None`. Collections use `list[T]` with independent empty defaults. Other fields are required unless a default is stated. No arbitrary `dict[str, Any]` crosses component boundaries. Dictionaries from external APIs are validated immediately into typed adapter responses.
+The tables below specify the serialized data model. `T?` means `T | None`, with a default of `None`. Collections use `list[T]` with independent empty defaults. Other fields are required unless a default is stated. No arbitrary `dict[str, Any]` crosses component boundaries. Dictionaries from external APIs are validated immediately into typed adapter responses.
 
 ### Shared types and invariants
 
@@ -299,9 +299,9 @@ Use inline CSS and semantic HTML with accessible contrast, print styling, anchor
 
 ## 9. Incremental implementation and verification
 
-Each milestone includes its implementation, tests, and verification commands.
+The implementation progressed from typed storage and offline interpretation to rules, collection, reporting, and release validation. The table summarizes each stage and its verification scope.
 
-Development setup and verification commands follow.
+Development setup and verification commands follow. Recorded execution results are in [testing.md](testing.md); a command listed here is not itself evidence of a passing run.
 
 ```powershell
 py -3.12 -m venv .venv

@@ -14,7 +14,7 @@ The first successful Windows run verified commit `5edb58b15088ca0d64ee94f97e0ed8
 
 The final corrected-source run verified `de3566d7bce357e9e153ae35f50dabf29e9a8422`: each Python version passed 562 portable cases, clean-wheel validation and all 3 live tests. LocalAccounts discovery and all four installed CLI commands passed. Six collection sources were fully available in the reported captures; process-access denials correctly produced partial process coverage and exit 3. The optional desktop checks below describe additional platform verification beyond this release scope.
 
-Hosted reruns currently report an account billing/spending-limit restriction before executing any steps. The dated native evidence remains distinct from the fresh local 1.0.0 package checks; see [testing.md](testing.md).
+The most recent recorded run, on December 26, 2026, verified `8ae3c666bc56fbfcacdd81e06ee4f6a861ee6e33` on Python 3.12.10 and 3.15.3. Its application code is identical to version 1.0.0. Each job passed 563 portable cases with 1 skipped, clean-wheel validation and all 3 live tests, with the same partial process coverage and exit 3. Results are in [testing.md](testing.md).
 
 ## Reproduce a clean wheel check
 
@@ -88,7 +88,7 @@ Record locally for every run: date, source commit, wheel version/hash, Windows e
 
 | Environment | Recorded coverage |
 |---|---|
-| Hosted Windows matrix, Python 3.12 and latest stable | Passed on Python 3.12.10 / 3.15.0; see execution record |
+| Hosted Windows matrix, Python 3.12 and latest stable | Passed on Python 3.12.10 / 3.15.0 / 3.15.3; see execution record |
 | Windows 10 x64, ordinary session | Deferred; ordinary/elevated desktop behavior remains unverified |
 | Windows 10 x64, elevated session | Deferred; ordinary/elevated desktop behavior remains unverified |
 | Windows 11 x64, ordinary session | Deferred; ordinary/elevated desktop behavior remains unverified |

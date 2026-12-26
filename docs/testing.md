@@ -2,6 +2,25 @@
 
 Dated results below describe the environments and source revisions actually exercised. Earlier platform status is superseded by later execution records.
 
+## Hosted Windows rerun — 2026-12-26
+
+The Windows workflow ran on commit `8ae3c666bc56fbfcacdd81e06ee4f6a861ee6e33`, after merge to `main`. Application code is identical to the `v1.0.0` tag; the commits since then change packaging rules, tests, workflow triggers and documentation. [The run](https://github.com/christophervalle85/IRSnapshot/actions/runs/51920952256) passed on both matrix entries:
+
+| Check | Python 3.12.10 | Python 3.15.3 |
+|---|---|---|
+| Platform | Windows Server 2025 x64, build 26100, elevated | Same |
+| Runner image | `windows-2025-vs2026`, `20261213.340.1` | Same |
+| Portable suite | 563 passed, 1 skipped, 3 live tests deselected | Same |
+| Fresh wheel, dependency and synthetic installation checks | Passed | Passed |
+| Installed-wheel live tests | 3 passed | 3 passed |
+| Real `collect` and `run` exits | 3 (partial) | 3 (partial) |
+| System, network, users, services, tasks, persistence | All six sources `ok`, no issues | Same |
+| Processes | Partial: 4 access-denied issues | Same |
+
+The skipped case builds a source package and requires setuptools, which the workflow's test environment does not install. It passes on macOS ARM64 with Python 3.12.16, where the portable suite records 564 passed and 3 live tests deselected.
+
+Windows 10/11 x64 desktop sessions remain unverified.
+
 ## Version 1.0.0 release verification — 2026-10-28
 
 Version 1.0.0 closes M6 for the implemented triage workflow and release packaging. Windows 10/11 x64 ordinary/elevated desktop validation is deferred and remains unverified. Follow-up work is tracked in [repository issues](https://github.com/christophervalle85/IRSnapshot/issues).
@@ -17,7 +36,7 @@ Version 1.0.0 closes M6 for the implemented triage workflow and release packagin
 
 Application implementation matches the previously tested native Windows source apart from the package version constant. Original snapshot capture versions, snapshot/analysis schema `1.0`, and ruleset `1.0.0` are preserved.
 
-The successful native Windows evidence below was recorded on October 15 against its original source revision. Later hosted jobs did not start: GitHub's October 22 run reports an account billing/spending-limit restriction before any steps executed. These are unavailable reruns, not new passing Windows results. Local release verification does not establish Windows desktop coverage.
+At release, the latest native Windows evidence was the October 15 record below, against its original source revision. Hosted jobs on October 22 did not start because of an account billing/spending-limit restriction, so they produced no Windows results. Hosted runs have since resumed; see the December 26 record above. Local release verification does not establish Windows desktop coverage.
 
 ## Milestone 6 — LocalAccounts correction, 2026-10-15
 

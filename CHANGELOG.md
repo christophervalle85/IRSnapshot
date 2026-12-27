@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0 — Unreleased
+
+- Add the decoded text of PowerShell `-EncodedCommand` values for running processes to IRS-P001 findings, limited to 32,767 characters per value and 1,000,000 encoded characters per report. The text is shown, never run.
+- Add MITRE ATT&CK tags to 11 of the 13 rules and "what to check next" steps to all 13, in console, JSON and HTML reports.
+- Add the child process's command line to the three Office findings (IRS-P003 to IRS-P005).
+- Add the MIT license.
+- Change the analysis schema to `1.1`; 1.0 analysis reports still validate. The snapshot schema stays `1.0`.
+- Change the ruleset version to `1.1.0`. Finding IDs stay the same for the same evidence.
+- Change the `--help` text to describe the tool.
+- Fix `-EncodedCommand` handling so that all valid encoded values are accepted.
+- Fix collection so a snapshot is still saved when captured text contains invalid Unicode. The invalid characters are replaced and the source is marked partial.
+- Fix console output so it no longer stops on characters the terminal's encoding lacks.
+
 ## 1.0.0 — 2026-10-28
 
 - Add a Windows CI matrix for Python 3.12 and the latest stable Python, with portable tests, wheel building, clean installation, and explicit live smoke selection.

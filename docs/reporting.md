@@ -2,6 +2,8 @@
 
 The CLI provides four commands: `collect`, `analyze`, `report`, and `run`. Collection uses the local Windows endpoint. Analysis and reporting can use a saved snapshot offline on any supported Python host. None of these commands executes captured evidence.
 
+Running `irsnapshot` with no command shows help and succeeds. An unknown command exits 2. `--version`, `--help` and `python -m irsnapshot` also work, and each command has its own `--help`.
+
 ## Render saved evidence
 
 After installing the project, run:
@@ -26,6 +28,12 @@ The report includes:
 - Persistence findings and an expandable inventory, with complete raw source evidence available.
 - A factual UTC timeline distinguishing reported events from observed collection boundaries.
 - Collection/analysis issues and expandable raw evidence.
+
+Each finding shows its ATT&CK tag, if it has one, and a numbered "What to check next" list. The console prints both, and `analysis.json` carries them in `mitre_technique` and `next_steps`. See [tags and next steps](rules.md#attck-tags-and-next-steps).
+
+For IRS-P001, the HTML report shows [decoded PowerShell](rules.md#decoded-encoded-commands) in an open block with its line breaks kept, next to a "Do not paste into PowerShell" warning. The console and the HTML evidence blocks show hidden, control and direction-changing characters as visible codes such as `\u202e`. Text that literally contains those characters looks the same there; `analysis.json` keeps the difference. The console prints at most 200 rows of one decoded command; the JSON and HTML reports have all of it. `analysis.json` stores captured and decoded values as they are, apart from normal JSON escaping, so handle it with the same care. A report that contains a readable script may be flagged by antivirus software.
+
+Console output includes collection coverage, analysis status, prioritized findings, original evidence, process context, network associations and the UTC timeline. Characters the terminal's encoding lacks are escaped. Finding IDs and ordering are reproducible for the same snapshot and ruleset. A rule that fails produces an issue and an incomplete analysis while the other rules continue.
 
 An empty or zero-finding section is not proof of a clean endpoint. Check coverage first: a failed source is different from a successful query that returned no records. A PID match does not establish historical process ownership; scheduled trigger boundaries do not establish actual execution.
 

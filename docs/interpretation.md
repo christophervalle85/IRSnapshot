@@ -11,6 +11,7 @@ These APIs interpret already captured, validated evidence. They do not collect e
 | `analyzers.paths` | `classify_path(path, context, owner_sid=None)` | `PathAssessment` |
 | `analyzers.commands` | `parse_process_command(process)` | `CommandFacts` |
 | `analyzers.commands` | `parse_command_target(command)` | `CommandTarget` |
+| `analyzers.commands` | `decode_encoded_command(value)` | `str` or `None` |
 | `analyzers.network` | `correlate_network(snapshot)` | List of `NetworkProcessLink` |
 | `correlation.relationships` | `correlate_findings(findings, tree, links)` | List of `FindingContext` |
 | `correlation.timeline` | `build_timeline(snapshot)` | List of `TimelineEvent` |
@@ -61,7 +62,7 @@ Process command lines are already-tokenized lists. The parser compares executabl
 
 For `powershell` and `pwsh`, supported host options use an explicit case-insensitive alias/prefix table. It recognizes encoded-command and window-style options, common launch flags, format and execution-policy arguments, and command/file boundaries. `pwsh` additionally supports command-with-arguments, working-directory options, and double-dash switches. Version handling distinguishes the legacy value-taking option from modern version output. This is a conservative recognition subset, not validation of every legal invocation or option combination.
 
-`-Command`, `-File`, and `-CommandWithArgs` stop scanning before their payload. An encoded-command argument stays opaque: it is never decoded or run. Unknown, duplicate, missing-value, or unsupported options stop parsing and retain the remaining tokens in `payload`; `parse_issues` explains uncertainty. An unavailable or empty command line remains unresolved. Recognized options are syntax observations and do not prove that the host accepted or executed them.
+`-Command`, `-File`, and `-CommandWithArgs` stop scanning before their payload. The parser returns an encoded-command argument as captured. `decode_encoded_command` turns one value into text for reading: it ignores spaces, tabs and line breaks, requires strict Base64 and reads UTF-16LE, with U+FFFD for invalid bytes. It returns `None` for an empty or invalid value. The text is never run, parsed as a command or decoded again. Only IRS-P001 uses it, within [these limits](rules.md#decoded-encoded-commands). Unknown, duplicate, missing-value, or unsupported options stop parsing and retain the remaining tokens in `payload`; `parse_issues` explains uncertainty. An unavailable or empty command line remains unresolved. Recognized options are syntax observations and do not prove that the host accepted or executed them.
 
 Host behavior was checked against Microsoft's [Windows PowerShell host documentation](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_powershell_exe?view=powershell-5.1), [pwsh documentation](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_pwsh?view=powershell-7.5), and the [upstream command-line parser](https://github.com/PowerShell/PowerShell/blob/master/src/Microsoft.PowerShell.ConsoleHost/host/msh/CommandLineParameterParser.cs). Supported dash characters include ASCII hyphen and U+2013/U+2014/U+2015; U+2212 is distinct, consistent with Microsoft's [dash explanation](https://devblogs.microsoft.com/powershell/em-dash-en-dash-dash-dash/). These checks do not replace execution tests on Windows.
 
@@ -78,3 +79,15 @@ Duplicate finding/connection identities, process/connection ID collisions, and n
 ## Factual timeline
 
 Only captured system boot times, process creation times, and logged-in-session logon times produce reported events. Null event times are omitted. Snapshot start/end are explicitly observed collection boundaries. Connection observation times and task schedule boundaries do not become execution events. Results sort by UTC timestamp, event kind, artifact IDs, then description. Descriptions retain evidence as data; each presentation layer must escape it, as the example and tree renderer do.
+
+## Offline example script
+
+The example needs a source checkout or source archive; the wheel does not include it. After installing from the repository, run:
+
+```powershell
+.\.venv\Scripts\python.exe examples/interpret_snapshot.py samples/benign.snapshot.json
+```
+
+It prints collection coverage, the process tree, command and path facts, network ownership associations, service command targets and the timeline. It applies no detection rules, creates no files and executes no captured command. For this sample it shows `explorer.exe` (PID 400) with a missing parent, one `pid_match` network association and four timeline events. The sample still declares its capture tool version, `0.1.0`; the snapshot schema is `1.0`.
+
+The script exits 0 after showing a valid snapshot, including one with partial collection (statuses stay visible). Read or validation errors exit 2. Use `irsnapshot analyze` to evaluate rules.

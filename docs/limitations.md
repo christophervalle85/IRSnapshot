@@ -1,6 +1,6 @@
 # Interpretation and operational limits
 
-IRSnapshot 1.0.0 implements local Windows evidence collection, offline analysis, standalone HTML reports, and investigation orchestration. It is a point-in-time triage tool, not an EDR, antivirus, continuous monitor, remediation tool, or forensic acquisition system. Windows collectors have fixture tests and passing hosted Windows Server live validation; Windows 10/11 x64 ordinary/elevated desktop validation is deferred and is not part of the verified v1.0.0 environment.
+IRSnapshot implements local Windows evidence collection, offline analysis, standalone HTML reports, and investigation orchestration. It is a point-in-time triage tool, not an EDR, antivirus, continuous monitor, remediation tool, or forensic acquisition system. Windows collectors have fixture tests and passing hosted Windows Server live validation; Windows 10/11 x64 ordinary/elevated desktop validation is deferred and is not part of the verified v1.0.0 environment. Validation of 1.1.0 is pending.
 
 ## Snapshot scope
 
@@ -14,11 +14,21 @@ Live collection targets Windows 10/11 x64 with 64-bit Python and Windows PowerSh
 
 Rules are a transparent fixed set of heuristics with both false positives and false negatives. Legitimate installers, updaters, Office integrations, administrative scripts, and per-user applications can match. Conversely, an unsupported command form or absent field may hide a relevant behavior from these predicates. A zero-finding report is not a clean-host attestation.
 
-Executable basenames do not prove file identity or publisher. Encoded command values remain opaque. The parser does not implement every PowerShell/Windows grammar variant, recursively inspect nested shells, deobfuscate scripts, evaluate inline code, or resolve commands through PATH. Persistence interpretation only supports the explicit forms documented in the [rule reference](rules.md).
+Executable basenames do not prove file identity or publisher. The parser does not implement every PowerShell/Windows grammar variant, recursively inspect nested shells, deobfuscate scripts, evaluate inline code, or resolve commands through PATH. Persistence interpretation only supports the explicit forms documented in the [rule reference](rules.md).
 
 Directory categories come from Windows lexical rules and captured path context. They do not measure ACLs, prove writability, establish trusted directories, authenticate binaries, or resolve aliases, links, junctions, or 8.3 names. Owner-specific environment values need an explicit SID; a username or task principal string does not establish one. Bounded variable expansion returns unresolved results when input exceeds its budgets.
 
 The factual timeline uses captured boot, process-start, and session-logon times, plus labelled collection boundaries. Observation timestamps are not substitutes for missing event times. A scheduled trigger is a planned boundary, not proof that its action ran.
+
+## Encoded commands
+
+IRS-P001 decodes `-EncodedCommand` values from running processes only. Encoded values in Run keys, scheduled tasks and services, `-EncodedArguments` values and nested encodings are not decoded. A value over 32,767 characters is not decoded, and neither is one that would take the report past 1,000,000 encoded characters.
+
+Decoded text is never run. It does not prove the command executed, and it can contain passwords. Review it before sharing and do not paste it into PowerShell. Antivirus software may flag a report that contains a readable script. See [decoded encoded commands](rules.md#decoded-encoded-commands).
+
+## Text that is not valid Unicode
+
+During collection, invalid characters are replaced with U+FFFD and the source is marked partial with an `invalid_data` issue, so the snapshot can still be saved. The saved text therefore can differ from what Windows returned. A snapshot file that contains invalid Unicode is rejected with exit 2.
 
 ## Local files and output
 

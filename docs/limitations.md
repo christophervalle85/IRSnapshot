@@ -16,6 +16,10 @@ A SHA-256 is recorded for the file at a path during collection. The program in m
 
 DLLs, drivers, scripts started by running processes, files on network drives and files stored only online are not read. A file that changes during collection may not always be detected. Links are refused when found, but the path can still change between that check and opening the file. [Collection](collection.md#file-fingerprints) lists the limits and the reasons.
 
+## Known-malware list
+
+A match means that the file has a SHA-256 on the list that was supplied. It is only as reliable as that list. No match says nothing about whether a file is safe: a changed copy has another SHA-256, and only files that were read are compared. The report records which list was used. The list's folder is left out of that record, but `run` can capture its own command line, which contains the path as it was typed.
+
 ## Matching limits
 
 Rules are a transparent fixed set of heuristics with both false positives and false negatives. Legitimate installers, updaters, Office integrations, administrative scripts, and per-user applications can match. Conversely, an unsupported command form or absent field may hide a relevant behavior from these predicates. A zero-finding report is not a clean-host attestation.

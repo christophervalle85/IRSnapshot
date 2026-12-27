@@ -34,11 +34,40 @@ The summary shows one of three outcomes:
 
 | Outcome | Meaning | Exit code |
 |---|---|---|
-| Investigation complete | Every source succeeded and every file on record was read | 0 |
-| Finished, some checks not run | Nothing failed, but some files were not read, or the snapshot predates file checks | 0 |
+| Investigation complete | Every source succeeded, every file on record was read, and all of them were compared with a known-malware list | 0 |
+| Finished, some checks not run | Nothing failed, but some files were not read, no known-malware list was given, some of its lines could not be used, or the snapshot predates file checks | 0 |
 | Partial investigation | A source or the analysis was incomplete, or the file check was skipped | 3 |
 
 Most Windows PCs have startup entries that cannot be traced to a file, so the middle outcome is common.
+
+## Compare files with a known-malware list
+
+```powershell
+irsnapshot run --output investigation/ --hash-list known-malware.txt
+irsnapshot analyze snapshot.json --hash-list newer-list.txt
+```
+
+`analyze`, `report` and `run` accept `--hash-list`. The SHA-256 of each file that was read is compared with the list, and each match is an [IRS-F001](rules.md#file-rules) finding. Because matching happens during analysis, a saved snapshot can be checked again with a newer list. The comparison is offline: IRSnapshot does not include, download or send a list.
+
+The list is a text file with one SHA-256 per line:
+
+```text
+# lines that start with # are ignored
+0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+```
+
+- UTF-8, or UTF-16 with a byte-order mark, up to 128 MiB (about two million values). Use one encoding for the whole file.
+- Other lines, such as MD5 values or CSV rows, are not used. The report counts them, and the outcome is then "Finished, some checks not run". The SHA-256 of an empty file is not used either, because harmless empty files would match.
+- A list without any usable line stops the command with exit code 2, before anything is collected or written. So does `--hash-list` together with `--skip-file-check`.
+- The report shows the list's file name, SHA-256 and line counts. It cannot tell how old or complete the list is, so compare the SHA-256 with a copy you trust. To avoid relying on a list stored on the PC under investigation, copy the snapshot and run `analyze` elsewhere.
+
+[MalwareBazaar](https://bazaar.abuse.ch/export/) from abuse.ch is one source of such lists. When checked in December 2026, downloads needed a free account key, use was meant to be non-profit, and commercial use could need a paid plan. Read its [terms](https://abuse.ch/terms-of-use/) first.
+
+No match does not mean a file is safe. Any change to a file gives it a different SHA-256, and a list only has malware that someone already reported. For a program such as `rundll32.exe`, only the program itself is compared, not the file it loads. A snapshot without file hashes is reported as "not compared".
+
+If a report cannot be saved after the analysis, for example because it is too large, the command still prints any match.
+
+## Reading a report
 
 Each finding shows its ATT&CK tag, if it has one, and a numbered "What to check next" list. The console prints both, and `analysis.json` carries them in `mitre_technique` and `next_steps`. See [tags and next steps](rules.md#attck-tags-and-next-steps).
 
@@ -48,7 +77,7 @@ Console output includes collection coverage, analysis status, prioritized findin
 
 An empty or zero-finding section is not proof of a clean endpoint. Check coverage first: a failed source is different from a successful query that returned no records. A PID match does not establish historical process ownership; scheduled trigger boundaries do not establish actual execution.
 
-Existing output is refused unless `--overwrite` is supplied. The input snapshot cannot be the output, including through an existing symlink or hard-link alias. The output's parent directory must already exist. Publication uses a temporary sibling file, flush/sync, and atomic publication. New-file publication requires hard-link support. HTML and JSON reports each have a 128 MiB output limit.
+Existing output is refused unless `--overwrite` is supplied. The input snapshot and the known-malware list cannot be the output, including through an existing symlink or hard-link alias. The output's parent directory must already exist. Publication uses a temporary sibling file, flush/sync, and atomic publication. New-file publication requires hard-link support. HTML and JSON reports each have a 128 MiB output limit.
 
 ## Complete a Windows investigation
 
@@ -99,7 +128,7 @@ Inspect `irsnapshot.log` and coverage records to understand what succeeded. Thes
 |---|---|
 | `0` | Requested output completed and no source or analysis step failed; some files may still not have been read |
 | `1` | Fatal I/O, platform, or runtime failure; inspect available outputs/log |
-| `2` | Usage, snapshot validation, or schema failure |
+| `2` | Usage, snapshot validation, schema failure, or an unusable known-malware list |
 | `3` | Output completed with partial/failed/skipped collection or incomplete analysis |
 | `130` | Interrupted; already-published evidence remains. Ctrl+C during the file check gives `3` instead, see [file fingerprints](collection.md#file-fingerprints) |
 

@@ -65,6 +65,7 @@ IRSnapshot/
 │   ├── rules/
 │   │   ├── __init__.py
 │   │   ├── base.py
+│   │   ├── file_rules.py
 │   │   ├── process_rules.py
 │   │   └── persistence_rules.py
 │   ├── correlation/
@@ -179,7 +180,8 @@ Every completed collection attempt records all eight collector runs, including f
 | `TimelineEvent` | `timestamp: Timestamp`, `kind: boot/process_start/user_logon/collection_start/collection_end`, `basis: reported/observed`, `description: str`, `artifact_ids: list[UUID]` |
 | `AnalysisIssue` | `component: str`, `message: str`, `artifact_ids: list[UUID]`, `rule_id: str?` |
 | `FileCheckSummary` | `state: checked/skipped/failed/not_captured`, `read: int >= 0`, `not_read: int >= 0`, `reasons: dict[FileReason, int]`, `sources_not_reached: int >= 0` |
-| `AnalysisResult` | `schema_version: Literal["1.0", "1.1", "1.2"] = "1.2"`, `snapshot_id: UUID`, `ruleset_version: str`, `complete: bool`, `findings: list[Finding]`, `process_tree: ProcessTree`, `network_links: list[NetworkProcessLink]`, `finding_context: list[FindingContext]`, `timeline: list[TimelineEvent]`, `issues: list[AnalysisIssue]`, `file_check: FileCheckSummary?` |
+| `MalwareListCheck` | `state: not_supplied/not_compared/checked`, `list_name: str?`, `list_sha256: str?`, `rows_accepted: int >= 0`, `rows_rejected: int >= 0`, `files_compared: int >= 0`, `files_matched: int >= 0` |
+| `AnalysisResult` | `schema_version: Literal["1.0", "1.1", "1.2"] = "1.2"`, `snapshot_id: UUID`, `ruleset_version: str`, `complete: bool`, `findings: list[Finding]`, `process_tree: ProcessTree`, `network_links: list[NetworkProcessLink]`, `finding_context: list[FindingContext]`, `timeline: list[TimelineEvent]`, `issues: list[AnalysisIssue]`, `file_check: FileCheckSummary?`, `malware_list: MalwareListCheck?` |
 | `InvestigationReport` | `snapshot: SystemSnapshot`, `analysis: AnalysisResult` |
 
 Findings require at least one evidence item and referenced artifact. Finding IDs derive deterministically from snapshot ID, rule ID, and sorted matched artifact IDs. Reanalysis of the same snapshot and ruleset produces the same analysis, ordering, and IDs; the analyzer does not call the current clock. This is independent of whether the original collection was complete.
@@ -294,6 +296,7 @@ irsnapshot run --output investigation/
 - `analyze`: loads and validates the snapshot, runs deterministic analysis, and prints the Rich report. Add optional `--output analysis.json` for the structured investigation report.
 - `report`: analyzes the supplied snapshot using the current bundled ruleset and writes the standalone HTML report.
 - `run`: creates an output directory and writes `snapshot.json`, `analysis.json`, `report.html`, and `irsnapshot.log`. Save the snapshot before running analysis so evidence survives downstream failure.
+- `--hash-list` on `analyze`, `report` and `run` reads a known-malware list before the snapshot is opened or collection starts. The engine compares it with the file hashes once and gives IRS-F001 only the values that matched.
 - `--version` and `--help` are available from the first implementation milestone. Other commands appear only when their implementation exists; no placeholder success commands.
 - Existing output files are refused by default; an explicit `--overwrite` permits replacement. `run` requires an empty/new directory unless overwrite was requested. Evidence/report files are written through temporary siblings and published atomically; the log is initially published safely and then written incrementally. Safe no-clobber publication still requires Windows validation. Explicit run overwrite preserves unrelated files and removes old derived reports only after saving the new snapshot; see [recovery behavior](reporting.md).
 - Exit codes: `0` requested operation completed with no collection/analysis failures; `1` fatal I/O/platform/runtime failure; `2` usage, input-validation, or schema-version failure; `3` outputs produced with partial/failed collection or incomplete analysis. Findings alone do not cause a nonzero exit. Keyboard interruption uses `130`, except during the file check, where the first Ctrl+C ends only that step and the result is `3`.

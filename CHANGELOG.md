@@ -5,7 +5,11 @@
 - Add SHA-256, size and path for the program files behind running processes, Run keys, Startup folders, services and scheduled tasks. Files are read, never run or changed. Each file that was not read has a reason.
 - Add `--skip-file-check` to `collect` and `run`. Without it, both commands first print that reading program files can make antivirus software react.
 - Ctrl+C while files are being read stops that step only. Everything collected is saved, `run` still writes its reports, and the exit code is 3. Pressing it again quits.
-- Add a coverage line, a Files section and the SHA-256 of referenced processes to the reports. The outcome "finished, some checks not run" is new, for investigations where nothing failed but not every file was read.
+- Add `--hash-list FILE` to `analyze`, `report` and `run`. It compares the files that were read with your own list of known-malware SHA-256 values. Nothing is downloaded or sent. A match is a new high-severity finding, IRS-F001.
+- Add the list's file name, SHA-256 and line counts to the reports, with a line that says when no list was given. If a report cannot be saved, a match is still printed.
+- Shorten very long lists of artifacts, PIDs, processes and connections in the console and HTML findings. The JSON report has all of them.
+- Change the ruleset version to `1.2.0`. Finding IDs stay the same for the same evidence.
+- Add a coverage line, a Files section and the SHA-256 of referenced processes to the reports. The outcome "finished, some checks not run" is new, for investigations where nothing failed but not every check was run.
 - Change the snapshot schema to `1.1` and the analysis schema to `1.2`. Older snapshots and analysis reports still validate. Reports on older snapshots say that files were not checked.
 - Mark wrapped console rows with `>`, in the process tree too, so continued text is easy to tell from a new report line.
 - Show control and invisible characters as codes everywhere in the HTML report, as the console and JSON evidence blocks already do.

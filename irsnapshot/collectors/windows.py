@@ -17,7 +17,8 @@ from pydantic import ValidationError
 from irsnapshot.analyzers.paths import file_path_problem
 from irsnapshot.models import EnvironmentValue, KnownPath, PathContext, TaskAction, TaskTrigger
 from irsnapshot.collectors.contracts import (
-    AdapterIssue, FileReading, NoInputs, QueryInputs, QueryResponse, RunResponse, RunValue,
+    AdapterIssue, AllowedRecord, DefenderAllowedResponse, DefenderDetectionsResponse, DefenderReading, DefenderStatusResponse, DetectionRecord,
+    FileReading, NoInputs, QueryInputs, QueryResponse, RunResponse, RunValue,
     ShortcutInputs, ShortcutRecord, ShortcutsResponse, StartupFile, StartupResponse,
     SystemReading, TaskRecord, TasksResponse, UserRecord, UsersResponse, WindowsQuery,
 )
@@ -67,6 +68,9 @@ _RESPONSE_TYPES = {
     WindowsQuery.USERS: (UsersResponse, UserRecord),
     WindowsQuery.TASKS: (TasksResponse, TaskRecord),
     WindowsQuery.SHORTCUTS: (ShortcutsResponse, ShortcutRecord),
+    WindowsQuery.DEFENDER_STATUS: (DefenderStatusResponse, DefenderReading),
+    WindowsQuery.DEFENDER_DETECTIONS: (DefenderDetectionsResponse, DetectionRecord),
+    WindowsQuery.DEFENDER_ALLOWED: (DefenderAllowedResponse, AllowedRecord),
 }
 
 
@@ -138,6 +142,14 @@ class WindowsAdapter:
     def service_iter(self):
         self.ensure_supported()
         return self.psutil.win_service_iter()
+
+    def defender_service(self):
+        """Return the state of Defender's service. Only a service that does not exist is not_installed."""
+        self.ensure_supported()
+        try:
+            return self.psutil.win_service_get('WinDefend').status()
+        except psutil.NoSuchProcess:
+            return 'not_installed'
 
     def sessions(self):
         self.ensure_supported()

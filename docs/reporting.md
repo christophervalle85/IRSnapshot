@@ -20,12 +20,13 @@ Open the generated HTML file directly in a browser. It has embedded CSS, ordinar
 
 The report includes:
 
-- Summary counts, coverage of all eight sources, a line with the files read and not read, and separate analysis completeness.
+- Summary counts, coverage of all nine sources, a line with the files read and not read, a line with Defender's state, its detections and the threats it is set to allow, and separate analysis completeness.
 - Available system facts and collecting identity, with unavailable values labelled.
 - Severity-ordered findings, original evidence, and structural context.
 - Process ancestry with missing/uncertain parent labels and processes referenced by findings.
 - Network records with explicit ownership-association status, including unresolved owners.
 - Persistence findings and an expandable inventory, with complete raw source evidence available.
+- Microsoft Defender's state, the date of its definitions, and links to the findings about its earlier detections and the threats it is set to allow.
 - Files read, with SHA-256, size and links to the processes or startup entries that use them, and files not read, grouped by reason.
 - A factual UTC timeline distinguishing reported events from observed collection boundaries.
 - Collection/analysis issues and expandable raw evidence.
@@ -34,11 +35,23 @@ The summary shows one of three outcomes:
 
 | Outcome | Meaning | Exit code |
 |---|---|---|
-| Investigation complete | Every source succeeded, every file on record was read, and all of them were compared with a known-malware list | 0 |
-| Finished, some checks not run | Nothing failed, but some files were not read, no known-malware list was given, some of its lines could not be used, or the snapshot predates file checks | 0 |
+| Investigation complete | Every source succeeded, every file on record was read and compared with a known-malware list, and Defender was on, with its records and allowed threats read as administrator and definitions at most seven days old | 0 |
+| Finished, some checks not run | Nothing failed, but some files were not read, no known-malware list was given, some of its lines could not be used, one of the Defender conditions above was not met, or the snapshot predates these checks | 0 |
 | Partial investigation | A source or the analysis was incomplete, or the file check was skipped | 3 |
 
 Most Windows PCs have startup entries that cannot be traced to a file, so the middle outcome is common.
+
+"Investigation complete" describes the checks, not the PC. A complete investigation can have high-severity findings.
+
+## Microsoft Defender's detections
+
+The reports show what Defender itself had on record: the malware name, its status, the files or locations, the program involved, the times and whether it ran. Each malware name is one finding, or two when some of its detections were removed and others were not. See the [Defender rules](rules.md#microsoft-defender-rules) and [how the records are collected](collection.md#microsoft-defenders-records).
+
+Threats that Defender is set to allow are listed together in one finding, with the action that is set for them. A detection can say "removed" while the same malware is allowed now, and its finding then says so.
+
+The console shows a limited number of detections, files and characters. The HTML report has every collected detection, and `analysis.json` also has the codes Defender reported.
+
+If a file was blocked by antivirus software during the file check, that detection is not in the report yet, because Defender's records are read first. The report then says to run IRSnapshot again.
 
 ## Compare files with a known-malware list
 
@@ -65,7 +78,7 @@ The list is a text file with one SHA-256 per line:
 
 No match does not mean a file is safe. Any change to a file gives it a different SHA-256, and a list only has malware that someone already reported. For a program such as `rundll32.exe`, only the program itself is compared, not the file it loads. A snapshot without file hashes is reported as "not compared".
 
-If a report cannot be saved after the analysis, for example because it is too large, the command still prints any match.
+If a report cannot be saved after the analysis, for example because it is too large, the command still prints any match, any Defender detection that is not confirmed as removed, and the threats that Defender is set to allow.
 
 ## Reading a report
 
@@ -73,7 +86,7 @@ Each finding shows its ATT&CK tag, if it has one, and a numbered "What to check 
 
 For IRS-P001, the HTML report shows [decoded PowerShell](rules.md#decoded-encoded-commands) in an open block with its line breaks kept, next to a "Do not paste into PowerShell" warning. The console and HTML reports show hidden, control and direction-changing characters as visible codes such as `\u202e`. Text that literally contains those characters looks the same there; `analysis.json` keeps the difference. The console prints at most 200 rows of one decoded command; the JSON and HTML reports have all of it. `analysis.json` stores captured and decoded values as they are, apart from normal JSON escaping, so handle it with the same care. A report that contains a readable script may be flagged by antivirus software.
 
-Console output includes collection coverage, analysis status, prioritized findings, original evidence, process context, network associations, files and the UTC timeline. Files without a path appear there as counts only. Characters the terminal's encoding lacks are escaped. A row marked with `>` continues the line above it. The process tree stops indenting after 10 levels, or fewer in a narrow window, and shows deeper processes as `[level 12; parent PID 340]` before the name. Finding IDs and ordering are reproducible for the same snapshot and ruleset. A rule that fails produces an issue and an incomplete analysis while the other rules continue.
+Console output includes collection coverage, analysis status, prioritized findings, original evidence, process context, network associations, Defender's state, files and the UTC timeline. Files without a path appear there as counts only. Characters the terminal's encoding lacks are escaped. A row marked with `>` continues the line above it. The process tree stops indenting after 10 levels, or fewer in a narrow window, and shows deeper processes as `[level 12; parent PID 340]` before the name. Finding IDs and ordering are reproducible for the same snapshot and ruleset. A rule that fails produces an issue and an incomplete analysis while the other rules continue.
 
 In captured text, characters outside ASCII are counted as two columns. Rows with many of them end earlier, so they also fit in consoles that draw them wide.
 
@@ -92,7 +105,7 @@ Use a new or empty directory. A successful run produces:
 
 | File | Contents |
 |---|---|
-| `snapshot.json` | Validated collected evidence and all eight coverage records |
+| `snapshot.json` | Validated collected evidence and all nine coverage records |
 | `analysis.json` | `InvestigationReport`, containing the original snapshot and derived analysis |
 | `report.html` | Standalone human-readable presentation of that same report |
 | `irsnapshot.log` | UTC progress and diagnostic messages, with controls escaped |
@@ -136,4 +149,4 @@ Inspect `irsnapshot.log` and coverage records to understand what succeeded. Thes
 
 Findings alone do not change a successful exit code. The review sample produces thirteen findings and exit 0. The partial sample produces eleven findings and exit 3 because its evidence coverage is incomplete.
 
-Reports contain the original evidence and can expose usernames, paths, addresses, command arguments, and diagnostic context. Keep real investigation folders local and review content before sharing. See [operational limits](limitations.md) and [verification evidence](testing.md); native collection has recorded Windows Server coverage, while Windows 10/11 desktop validation is deferred.
+Reports contain the original evidence and can expose usernames, paths, addresses, command arguments, web addresses, and diagnostic context. Keep real investigation folders local and review content before sharing. See [operational limits](limitations.md) and [verification evidence](testing.md); native collection has recorded Windows Server coverage, while Windows 10/11 desktop validation is deferred.

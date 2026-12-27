@@ -7,10 +7,14 @@
 - Ctrl+C while files are being read stops that step only. Everything collected is saved, `run` still writes its reports, and the exit code is 3. Pressing it again quits.
 - Add `--hash-list FILE` to `analyze`, `report` and `run`. It compares the files that were read with your own list of known-malware SHA-256 values. Nothing is downloaded or sent. A match is a new high-severity finding, IRS-F001.
 - Add the list's file name, SHA-256 and line counts to the reports, with a line that says when no list was given. If a report cannot be saved, a match is still printed.
+- Collect Microsoft Defender's state, its earlier detections and the threats it is set to allow, before any program file is read. Defender is only asked for this data. No scan is started and no setting is changed.
+- Add two findings, one per malware name: IRS-D001 (high) when Defender's records do not confirm that a detection was removed, and IRS-D002 (low) when they do.
+- Add IRS-D003 (high), one finding that lists every threat and threat level Defender is set to allow. Defender's detections can still say that such a threat was removed. The ruleset now has seventeen rules.
+- Add a Defender line and section to the reports. "Investigation complete" now also needs Defender to be on, its records and allowed threats read as administrator and its definitions at most seven days old.
 - Shorten very long lists of artifacts, PIDs, processes and connections in the console and HTML findings. The JSON report has all of them.
 - Change the ruleset version to `1.2.0`. Finding IDs stay the same for the same evidence.
 - Add a coverage line, a Files section and the SHA-256 of referenced processes to the reports. The outcome "finished, some checks not run" is new, for investigations where nothing failed but not every check was run.
-- Change the snapshot schema to `1.1` and the analysis schema to `1.2`. Older snapshots and analysis reports still validate. Reports on older snapshots say that files were not checked.
+- Change the snapshot schema to `1.1` and the analysis schema to `1.2`. Older snapshots and analysis reports still validate. Reports on older snapshots say that files were not checked and Defender's records were not read.
 - Mark wrapped console rows with `>`, in the process tree too, so continued text is easy to tell from a new report line.
 - Show control and invisible characters as codes everywhere in the HTML report, as the console and JSON evidence blocks already do.
 - Fix process names missing from deep console trees. The indent stops at 10 levels, or fewer in a narrow window, and deeper processes show their level and parent PID.

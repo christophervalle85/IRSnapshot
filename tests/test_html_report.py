@@ -8,6 +8,7 @@ from uuid import UUID
 
 import pytest
 
+from defender_data import add_defender
 from irsnapshot.analyzers.engine import analyze_snapshot
 from irsnapshot.models import AnalysisIssue, EvidenceItem, Finding, InvestigationReport, SystemSnapshot
 from irsnapshot.severity import Severity
@@ -297,6 +298,7 @@ def add_files(data, files, status='ok', issues=()):
     data['schema_version'] = '1.1'
     data['files'] = [{'artifact_id': str(UUID(int=9000 + number)), 'observed_at': end, **item}
                      for number, item in enumerate(files)]
+    data.update(add_defender(data))
     data['collector_runs'].append({
         'collector': 'files', 'status': status, 'started_at': end, 'finished_at': end, 'item_count': len(files),
         'scope': ['fixture'], 'issues': [{'collector': 'files', 'category': 'unavailable', 'message': text,

@@ -10,7 +10,7 @@ from irsnapshot.analyzers.engine import analyze_snapshot
 from irsnapshot.malware_list import MalwareList
 from irsnapshot.models import AnalysisResult, InvestigationReport
 from irsnapshot.pipeline import collect_snapshot
-from irsnapshot.reporting.coverage import malware_list_text
+from irsnapshot.reporting.coverage import defender_result_text, malware_list_text
 from irsnapshot.reporting.html_report import write_html_report
 from irsnapshot.reporting.json_report import write_json_report
 from irsnapshot.reporting.process_tree import safe_text
@@ -168,6 +168,7 @@ def run_investigation(output: Path, *, overwrite: bool = False, check_files: boo
                 diagnostics.check()
                 analysis = analyze_snapshot(snapshot, malware_list=malware_list)
                 logger.info(malware_list_text(analysis))
+                logger.info(defender_result_text(analysis))
                 report = InvestigationReport(snapshot=snapshot, analysis=analysis)
                 diagnostics.check()
                 stage = 'JSON publication'

@@ -107,6 +107,7 @@
         "services",
         "scheduled_tasks",
         "persistence",
+        "defender",
         "files"
       ],
       "title": "CollectorName",
@@ -160,6 +161,425 @@
         "item_count"
       ],
       "title": "CollectorRun",
+      "type": "object"
+    },
+    "DefenderAllowed": {
+      "additionalProperties": false,
+      "description": "One threat, or every threat of one level, that Defender is set to allow.\n\nDefender keeps this apart from its detections, which can still say that the threat was removed.",
+      "properties": {
+        "artifact_id": {
+          "format": "uuid",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "collector": {
+          "const": "defender",
+          "default": "defender",
+          "title": "Collector",
+          "type": "string"
+        },
+        "kind": {
+          "const": "allowed",
+          "default": "allowed",
+          "title": "Kind",
+          "type": "string"
+        },
+        "threat_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threat Id"
+        },
+        "threat_level": {
+          "anyOf": [
+            {
+              "enum": [
+                "severe",
+                "high",
+                "moderate",
+                "low",
+                "unknown"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threat Level"
+        },
+        "threat_name": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threat Name"
+        },
+        "action_id": {
+          "enum": [
+            6,
+            9,
+            11
+          ],
+          "title": "Action Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "observed_at",
+        "action_id"
+      ],
+      "title": "DefenderAllowed",
+      "type": "object"
+    },
+    "DefenderDetection": {
+      "additionalProperties": false,
+      "description": "One detection from Defender's own records, with its reported codes unchanged.",
+      "properties": {
+        "artifact_id": {
+          "format": "uuid",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "collector": {
+          "const": "defender",
+          "default": "defender",
+          "title": "Collector",
+          "type": "string"
+        },
+        "kind": {
+          "const": "detection",
+          "default": "detection",
+          "title": "Kind",
+          "type": "string"
+        },
+        "detection_id": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detection Id"
+        },
+        "threat_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threat Id"
+        },
+        "threat_name": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threat Name"
+        },
+        "status_id": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status Id"
+        },
+        "action_succeeded": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Action Succeeded"
+        },
+        "additional_actions": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Additional Actions"
+        },
+        "is_active": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Is Active"
+        },
+        "did_execute": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Did Execute"
+        },
+        "process_name": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Process Name"
+        },
+        "resources": {
+          "items": {
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Resources",
+          "type": "array"
+        },
+        "resources_left_out": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Resources Left Out",
+          "type": "integer"
+        },
+        "text_shortened": {
+          "default": false,
+          "title": "Text Shortened",
+          "type": "boolean"
+        },
+        "detected_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detected At"
+        },
+        "changed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Changed At"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "observed_at"
+      ],
+      "title": "DefenderDetection",
+      "type": "object"
+    },
+    "DefenderStatus": {
+      "additionalProperties": false,
+      "description": "What Windows and Microsoft Defender Antivirus reported about its own state.",
+      "properties": {
+        "artifact_id": {
+          "format": "uuid",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "collector": {
+          "const": "defender",
+          "default": "defender",
+          "title": "Collector",
+          "type": "string"
+        },
+        "kind": {
+          "const": "status",
+          "default": "status",
+          "title": "Kind",
+          "type": "string"
+        },
+        "service": {
+          "anyOf": [
+            {
+              "enum": [
+                "running",
+                "stopped",
+                "paused",
+                "start_pending",
+                "stop_pending",
+                "pause_pending",
+                "continue_pending",
+                "not_installed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Service"
+        },
+        "running_mode": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Running Mode"
+        },
+        "service_enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Service Enabled"
+        },
+        "antivirus_enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Antivirus Enabled"
+        },
+        "real_time_enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Real Time Enabled"
+        },
+        "definitions_updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Definitions Updated At"
+        },
+        "history": {
+          "enum": [
+            "read",
+            "partly_read",
+            "not_read"
+          ],
+          "title": "History",
+          "type": "string"
+        },
+        "allowed_list": {
+          "enum": [
+            "read",
+            "partly_read",
+            "not_read"
+          ],
+          "title": "Allowed List",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "observed_at",
+        "history",
+        "allowed_list"
+      ],
+      "title": "DefenderStatus",
       "type": "object"
     },
     "EnvironmentValue": {
@@ -1452,6 +1872,39 @@
       },
       "title": "Persistence",
       "type": "array"
+    },
+    "defender": {
+      "anyOf": [
+        {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "allowed": "#/$defs/DefenderAllowed",
+                "detection": "#/$defs/DefenderDetection",
+                "status": "#/$defs/DefenderStatus"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/DefenderStatus"
+              },
+              {
+                "$ref": "#/$defs/DefenderDetection"
+              },
+              {
+                "$ref": "#/$defs/DefenderAllowed"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Defender"
     },
     "files": {
       "anyOf": [

@@ -8,15 +8,16 @@ from datetime import datetime
 from uuid import UUID
 
 from irsnapshot import __version__
-from irsnapshot.collectors import (files, network, persistence, processes,
+from irsnapshot.collectors import (defender, files, network, persistence, processes,
                                    scheduled_tasks, services, system, users)
 from irsnapshot.collectors.base import CollectionContext, SystemInventory
 from irsnapshot.models import (LONE_SURROGATE, CollectionIssue, CollectionStatus,
                                CollectorName, CollectorResult, CollectorRun,
-                               FileArtifact, Model, NetworkConnection, PersistenceArtifact,
+                               DefenderArtifact, DefenderDetection, FileArtifact, Model, NetworkConnection, PersistenceArtifact,
                                ProcessArtifact, ScheduledTaskArtifact,
                                ServiceArtifact, SystemSnapshot,
-                               UserArtifact, validate_file_records)
+                               UserArtifact, summarize_defender, validate_defender_records,
+                               validate_file_records)
 from irsnapshot.storage import SnapshotValidationError, snapshot_payload
 
 logger = logging.getLogger(__name__)
@@ -29,6 +30,7 @@ _RESULT_TYPES = {
     CollectorName.SERVICES: ServiceArtifact,
     CollectorName.SCHEDULED_TASKS: ScheduledTaskArtifact,
     CollectorName.PERSISTENCE: PersistenceArtifact,
+    CollectorName.DEFENDER: DefenderArtifact,
     CollectorName.FILES: FileArtifact,
 }
 _SYSTEM_FIELDS = (
@@ -158,22 +160,46 @@ def _failed_result(context: CollectionContext, name: CollectorName,
     ))
 
 
-def _without_oversized_files(snapshot: SystemSnapshot) -> SystemSnapshot:
-    """Leave out the file results when the snapshot could not be saved with them."""
-    if not snapshot.files:
-        return snapshot
+def _fits(snapshot: SystemSnapshot) -> bool:
     try:
         snapshot_payload(snapshot)
-        return snapshot
+        return True
     except SnapshotValidationError:
-        pass
-    run = next(run for run in snapshot.collector_runs if run.collector == CollectorName.FILES)
-    failed = run.model_copy(update={
-        "status": CollectionStatus.FAILED, "item_count": 0, "issues": [CollectionIssue(
-            collector=CollectorName.FILES, category="unavailable", observed_at=run.finished_at,
-            message="File results were left out because the snapshot would be too large to save.")]})
+        return False
+
+
+def _replaced(snapshot: SystemSnapshot, name: CollectorName, items: list, status: CollectionStatus,
+              message: str) -> SystemSnapshot:
+    """Return the snapshot with other items for this source, and an issue that says why."""
+    def updated(run: CollectorRun) -> CollectorRun:
+        issue = CollectionIssue(collector=name, category="unavailable", message=message, observed_at=run.finished_at)
+        kept = [] if status == CollectionStatus.FAILED else run.issues
+        return run.model_copy(update={"status": status, "item_count": len(items), "issues": [*kept, issue]})
     return SystemSnapshot.model_validate(snapshot.model_copy(update={
-        "files": [], "collector_runs": [failed if item is run else item for item in snapshot.collector_runs]}))
+        name.value: items,
+        "collector_runs": [updated(run) if run.collector == name else run for run in snapshot.collector_runs]}))
+
+
+def _small_enough_to_save(snapshot: SystemSnapshot) -> SystemSnapshot:
+    """Leave out the file results, and then as much of the Defender results as needed, if it could not be saved with them."""
+    if snapshot.files and not _fits(snapshot):
+        snapshot = _replaced(snapshot, CollectorName.FILES, [], CollectionStatus.FAILED,
+                             "File results were left out because the snapshot would be too large to save.")
+    if snapshot.defender_detections and not _fits(snapshot):
+        # Each detection keeps its name, status and times. Without its files it is judged on its own.
+        items = [item if not isinstance(item, DefenderDetection) else item.model_copy(update={
+            "resources": [], "resources_left_out": item.resources_left_out + len(item.resources),
+            "process_name": None, "text_shortened": True}) for item in snapshot.defender]
+        snapshot = _replaced(snapshot, CollectorName.DEFENDER, items, CollectionStatus.PARTIAL,
+                             "Files and programs of Defender's detections were left out because the snapshot "
+                             "would be too large to save. Each detection is judged on its own.")
+        if not _fits(snapshot):
+            check = summarize_defender(snapshot)
+            snapshot = _replaced(snapshot, CollectorName.DEFENDER, [], CollectionStatus.FAILED,
+                                 "Defender results were left out because the snapshot would be too large to save. "
+                                 f"Detections: {check.detections}. Not confirmed as removed: {check.not_removed}. "
+                                 f"Allowed threats and levels: {check.allowed_threats + len(check.allowed_levels)}.")
+    return snapshot
 
 
 def collect_snapshot(context: CollectionContext | None = None, *, check_files: bool = True,
@@ -196,6 +222,7 @@ def collect_snapshot(context: CollectionContext | None = None, *, check_files: b
         CollectorName.SERVICES: services,
         CollectorName.SCHEDULED_TASKS: scheduled_tasks,
         CollectorName.PERSISTENCE: persistence,
+        CollectorName.DEFENDER: defender,
         CollectorName.FILES: files,
     }
     for name in CollectorName:
@@ -230,6 +257,8 @@ def collect_snapshot(context: CollectionContext | None = None, *, check_files: b
             result = _validated_result(name, _storable_result(name, raw), started_at, source_finished, known_ids)
             if name == CollectorName.PERSISTENCE:
                 _validate_persistence_sources(result, results)
+            if name == CollectorName.DEFENDER:
+                validate_defender_records(result.items, result.run)
             if name == CollectorName.FILES:
                 validate_file_records(result.items, result.run, results[CollectorName.PROCESSES].items,
                                       results[CollectorName.PERSISTENCE].items)
@@ -273,8 +302,9 @@ def collect_snapshot(context: CollectionContext | None = None, *, check_files: b
         services=results[CollectorName.SERVICES].items,
         scheduled_tasks=results[CollectorName.SCHEDULED_TASKS].items,
         persistence=results[CollectorName.PERSISTENCE].items,
+        defender=results[CollectorName.DEFENDER].items,
         files=results[CollectorName.FILES].items,
         path_context=_replace_surrogates(context.path_context.model_copy(deep=True)),
         collector_runs=[results[name].run for name in CollectorName],
     )
-    return _without_oversized_files(SystemSnapshot.model_validate(snapshot))
+    return _small_enough_to_save(SystemSnapshot.model_validate(snapshot))

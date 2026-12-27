@@ -31,6 +31,7 @@ namespaces = false
 [tool.pytest.ini_options]
 addopts = ["--import-mode=importlib", "-m", "not windows_live"]
 testpaths = ["tests"]
+pythonpath = ["tests"]
 markers = ["windows_live: opt-in live Windows collection smoke test"]
 
 [tool.setuptools.package-data]

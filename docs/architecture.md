@@ -53,6 +53,8 @@ IRSnapshot/
 │   │   ├── services.py
 │   │   ├── scheduled_tasks.py
 │   │   ├── persistence.py
+│   │   ├── defender.py
+│   │   ├── files.py
 │   │   └── windows.py
 │   ├── analyzers/
 │   │   ├── __init__.py
@@ -65,6 +67,7 @@ IRSnapshot/
 │   ├── rules/
 │   │   ├── __init__.py
 │   │   ├── base.py
+│   │   ├── defender_rules.py
 │   │   ├── file_rules.py
 │   │   ├── process_rules.py
 │   │   └── persistence_rules.py
@@ -129,7 +132,7 @@ The tables below specify the serialized data model. `T?` means `T | None`, with 
 - `ArtifactID`, `SnapshotID`, and `FindingID` are UUIDs serialized as strings. Artifact IDs are generated once during normalization, unique within a snapshot, and preserved during loading and analysis. PIDs alone are never artifact IDs.
 - `PID` is an integer greater than or equal to zero; `Port` is an integer in 0–65535. PID 0 is a valid value, distinct from unavailable.
 - `Severity` is `informational | low | medium | high | critical`, with an explicit ordering in `severity.py`. Initial rules do not assign critical severity.
-- `CollectorName` is `system | processes | network | users | services | scheduled_tasks | persistence`.
+- `CollectorName` is `system | processes | network | users | services | scheduled_tasks | persistence | defender | files`.
 - `CollectionStatus` is `ok | partial | failed | skipped`. `ok` means the declared scope was queried successfully, not that the machine has no unobserved evidence.
 - Every artifact inherits `artifact_id: UUID`, `observed_at: Timestamp`, and `collector: CollectorName`.
 - Windows paths are stored as strings and interpreted with Windows semantics (`PureWindowsPath`/`ntpath`), never resolved against the analysis machine's filesystem.
@@ -163,9 +166,9 @@ The artifact base applies to SystemInfo, ProcessArtifact, NetworkConnection, Use
 | `CollectionIssue` | `collector: CollectorName`, `category: access_denied/disappeared/timeout/unavailable/parse_error/invalid_data/unexpected_error`, `message: str`, `observed_at: Timestamp`, `artifact_id: UUID?`, `target: str?`, `field: str?`, `exception_type: str?` |
 | `CollectorRun` | `collector: CollectorName`, `status: CollectionStatus`, `started_at: Timestamp`, `finished_at: Timestamp`, `item_count: int >= 0`, `scope: list[str]`, `issues: list[CollectionIssue]` |
 | `CollectorResult[T]` | `items: list[T]`, `run: CollectorRun` |
-| `SystemSnapshot` | `schema_version: Literal["1.0", "1.1"] = "1.1"`, `snapshot_id: UUID`, `tool_version: str`, `started_at: Timestamp`, `finished_at: Timestamp`, `system: SystemInfo?`, `processes: list[ProcessArtifact]`, `network: list[NetworkConnection]`, `users: list[UserArtifact]`, `services: list[ServiceArtifact]`, `scheduled_tasks: list[ScheduledTaskArtifact]`, `persistence: list[PersistenceArtifact]`, `files: list[FileArtifact]?`, `path_context: PathContext`, `collector_runs: list[CollectorRun]` |
+| `SystemSnapshot` | `schema_version: Literal["1.0", "1.1"] = "1.1"`, `snapshot_id: UUID`, `tool_version: str`, `started_at: Timestamp`, `finished_at: Timestamp`, `system: SystemInfo?`, `processes: list[ProcessArtifact]`, `network: list[NetworkConnection]`, `users: list[UserArtifact]`, `services: list[ServiceArtifact]`, `scheduled_tasks: list[ScheduledTaskArtifact]`, `persistence: list[PersistenceArtifact]`, `defender: list[DefenderStatus/DefenderDetection/DefenderAllowed]?`, `files: list[FileArtifact]?`, `path_context: PathContext`, `collector_runs: list[CollectorRun]` |
 
-Every completed collection attempt records all eight collector runs, including failed/skipped ones. A schema `1.0` snapshot has seven, without `files`. A successful empty query is `ok` with zero items. A partly unreadable process is retained alongside field-specific issues. A missing Run key or empty Startup directory is an ordinary empty result, not an exception-shaped failure. Failed queries cannot masquerade as empty successes.
+Every completed collection attempt records all nine collector runs, including failed/skipped ones. A schema `1.0` snapshot has seven, without `defender` and `files`. A successful empty query is `ok` with zero items. A partly unreadable process is retained alongside field-specific issues. A missing Run key or empty Startup directory is an ordinary empty result, not an exception-shaped failure. Failed queries cannot masquerade as empty successes.
 
 ### Findings and derived analysis
 
@@ -181,7 +184,8 @@ Every completed collection attempt records all eight collector runs, including f
 | `AnalysisIssue` | `component: str`, `message: str`, `artifact_ids: list[UUID]`, `rule_id: str?` |
 | `FileCheckSummary` | `state: checked/skipped/failed/not_captured`, `read: int >= 0`, `not_read: int >= 0`, `reasons: dict[FileReason, int]`, `sources_not_reached: int >= 0` |
 | `MalwareListCheck` | `state: not_supplied/not_compared/checked`, `list_name: str?`, `list_sha256: str?`, `rows_accepted: int >= 0`, `rows_rejected: int >= 0`, `files_compared: int >= 0`, `files_matched: int >= 0` |
-| `AnalysisResult` | `schema_version: Literal["1.0", "1.1", "1.2"] = "1.2"`, `snapshot_id: UUID`, `ruleset_version: str`, `complete: bool`, `findings: list[Finding]`, `process_tree: ProcessTree`, `network_links: list[NetworkProcessLink]`, `finding_context: list[FindingContext]`, `timeline: list[TimelineEvent]`, `issues: list[AnalysisIssue]`, `file_check: FileCheckSummary?`, `malware_list: MalwareListCheck?` |
+| `DefenderCheck` | `state: on/real_time_off/passive/off/not_installed/unknown/not_captured`, `history: read/partly_read/not_admin/admin_unknown/not_read`, `definitions_age_days: int >= 0?`, `detections: int >= 0`, `not_removed: int >= 0`, `superseded: int >= 0`, `allowed_list: read/partly_read/not_read`, `allowed_threats: int >= 0`, `allowed_levels: list[severe/high/moderate/low/unknown]` |
+| `AnalysisResult` | `schema_version: Literal["1.0", "1.1", "1.2"] = "1.2"`, `snapshot_id: UUID`, `ruleset_version: str`, `complete: bool`, `findings: list[Finding]`, `process_tree: ProcessTree`, `network_links: list[NetworkProcessLink]`, `finding_context: list[FindingContext]`, `timeline: list[TimelineEvent]`, `issues: list[AnalysisIssue]`, `file_check: FileCheckSummary?`, `malware_list: MalwareListCheck?`, `defender_check: DefenderCheck?` |
 | `InvestigationReport` | `snapshot: SystemSnapshot`, `analysis: AnalysisResult` |
 
 Findings require at least one evidence item and referenced artifact. Finding IDs derive deterministically from snapshot ID, rule ID, and sorted matched artifact IDs. Reanalysis of the same snapshot and ruleset produces the same analysis, ordering, and IDs; the analyzer does not call the current clock. This is independent of whether the original collection was complete.
@@ -193,12 +197,13 @@ These signatures are design contracts. Milestones 1–5 implement storage, inter
 | Component | Contract | Responsibility |
 |---|---|---|
 | Collection context | `CollectionContext(snapshot_id, clock, id_factory, windows, path_context)` | Small dependency container; injectable clock, ID factory, and Windows adapter for tests. Starts with an empty PathContext, then receives endpoint context from the system collector. |
-| Windows adapter | `run_query(query: WindowsQuery, inputs: QueryInputs, timeout_seconds: float) -> QueryResponse` | WindowsQuery selects users/tasks/shortcuts. QueryInputs is NoInputs or ShortcutInputs(paths); QueryResponse is a discriminated union of validated users/tasks/shortcuts responses. Collected paths are data, never interpolated into scripts. |
+| Windows adapter | `run_query(query: WindowsQuery, inputs: QueryInputs, timeout_seconds: float) -> QueryResponse` | WindowsQuery selects one of the fixed queries: users, tasks, shortcuts and three about Defender. QueryInputs is NoInputs or ShortcutInputs(paths); QueryResponse is a discriminated union with one validated response type per query. Collected paths are data, never interpolated into scripts. |
 | Ordinary collector | `collect(context: CollectionContext) -> CollectorResult[T]` | Query one source, normalize artifacts, report coverage and errors. Each module supplies its concrete T. |
 | System collector | `collect(context: CollectionContext) -> CollectorResult[SystemInventory]` | SystemInventory contains `system: SystemInfo` and `path_context: PathContext`. The pipeline transfers both into the snapshot and updates context for subsequent collectors. |
 | Persistence collector | `collect(context, services: list[ServiceArtifact], tasks: list[ScheduledTaskArtifact]) -> CollectorResult[PersistenceArtifact]` | Enumerate Run/Startup entries and project already-collected tasks/services without querying them again. |
+| Defender collector | `collect(context) -> CollectorResult[DefenderStatus/DefenderDetection/DefenderAllowed]` | Read Defender's state, earlier detections and allowed threats, before any program file is read. |
 | Files collector | `collect(context, processes, persistence, tasks) -> CollectorResult[FileArtifact]` | Hash the files behind collected processes and persistence entries, within fixed limits, one thread per file. |
-| Collection orchestration | `collect_snapshot(context: CollectionContext, *, check_files: bool = True) -> SystemSnapshot` | Platform check, eight isolated collector runs, snapshot validation. |
+| Collection orchestration | `collect_snapshot(context: CollectionContext, *, check_files: bool = True) -> SystemSnapshot` | Platform check, nine isolated collector runs, snapshot validation. |
 | Storage | `load_snapshot(path: Path) -> SystemSnapshot`; `write_snapshot(snapshot, path: Path) -> None` | UTF-8 JSON, version and invalid-Unicode rejection, atomic file publication, clear I/O failures. |
 | Command parsing | `parse_process_command(process: ProcessArtifact) -> CommandFacts`; `parse_command_target(command: str) -> CommandTarget` | Internal typed results: executable name/host options and target path/ambiguity explanation respectively. Preserve original evidence. `decode_encoded_command(value: str) -> str | None` decodes one value for display. |
 | Path classification | `classify_path(path: str, context: PathContext, owner_sid: str | None) -> PathAssessment` | Internal typed result with category, normalized path, confidence, and basis. Lexical classification only. |
@@ -297,6 +302,7 @@ irsnapshot run --output investigation/
 - `report`: analyzes the supplied snapshot using the current bundled ruleset and writes the standalone HTML report.
 - `run`: creates an output directory and writes `snapshot.json`, `analysis.json`, `report.html`, and `irsnapshot.log`. Save the snapshot before running analysis so evidence survives downstream failure.
 - `--hash-list` on `analyze`, `report` and `run` reads a known-malware list before the snapshot is opened or collection starts. The engine compares it with the file hashes once and gives IRS-F001 only the values that matched.
+- Defender's records are judged once in `models.py`. The rules, the counts and the report validation all use that result, so every detection is in exactly one finding. Everything that Defender is set to allow is in one IRS-D003 finding.
 - `--version` and `--help` are available from the first implementation milestone. Other commands appear only when their implementation exists; no placeholder success commands.
 - Existing output files are refused by default; an explicit `--overwrite` permits replacement. `run` requires an empty/new directory unless overwrite was requested. Evidence/report files are written through temporary siblings and published atomically; the log is initially published safely and then written incrementally. Safe no-clobber publication still requires Windows validation. Explicit run overwrite preserves unrelated files and removes old derived reports only after saving the new snapshot; see [recovery behavior](reporting.md).
 - Exit codes: `0` requested operation completed with no collection/analysis failures; `1` fatal I/O/platform/runtime failure; `2` usage, input-validation, or schema-version failure; `3` outputs produced with partial/failed collection or incomplete analysis. Findings alone do not cause a nonzero exit. Keyboard interruption uses `130`, except during the file check, where the first Ctrl+C ends only that step and the result is `3`.

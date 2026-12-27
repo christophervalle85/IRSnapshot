@@ -15,11 +15,12 @@ The target baseline is Windows 10/11 x64 with 64-bit Python 3.12+ and Windows Po
 | Services | Service name/display name, state, raw command, startup type, account and PID | Configured command is evidence, not proof of execution or successful executable resolution |
 | Scheduled tasks | Namespace/name, state/enabled flag/principal, every projected action and trigger | COM/other actions remain inventory; raw schedule boundaries are not execution timestamps |
 | Persistence | Current identity's HKCU and machine HKLM Run values, current/common Startup files, task/service projections | No offline hive loading or other users' HKCU; task/service source records are reused |
+| Microsoft Defender | Its state, the date of its definitions, up to 200 of its earlier detections, and up to 200 threats it is set to allow | Only Defender's own records and this one setting; see [Defender's records](#microsoft-defenders-records) |
 | Files | SHA-256, size and path of the files behind the collected processes and persistence entries | Local disks only; not DLLs or drivers; see [file fingerprints](#file-fingerprints) |
 
 The inventory spans an interval rather than an atomic point in time. The collector and its inventory subprocesses may appear in evidence. Parent/owner associations remain subject to races and PID reuse; the analysis layer preserves uncertainty.
 
-Process and service fields use per-field error handling. A denied executable path does not discard a readable PID, name, or command line. Missing observations and malformed source data produce issues rather than guessed values. A failed collector does not stop the remaining collectors. Each snapshot records exactly eight collector runs, including failed/skipped sources.
+Process and service fields use per-field error handling. A denied executable path does not discard a readable PID, name, or command line. Missing observations and malformed source data produce issues rather than guessed values. A failed collector does not stop the remaining collectors. Each snapshot records exactly nine collector runs, including failed/skipped sources.
 
 Captured text that is not valid Unicode has the invalid characters replaced with U+FFFD. The source is marked partial with an `invalid_data` issue, and the snapshot can still be saved. Loading a snapshot file that contains such text fails with exit 2.
 
@@ -41,7 +42,7 @@ Queries use fixed source text and the trusted system Windows PowerShell executab
 
 Responses are projected into explicit JSON envelopes and validated into typed adapter records. Arrays preserve zero, one, and multiple results. UTF-8 handling preserves Unicode. Timeouts, nonzero process exits, malformed JSON, and invalid response shapes become visible collection failures. When a query can retain successful sub-scopes, their records remain available alongside issues.
 
-PowerShell queries default to a 30-second timeout and reject captured stdout larger than 32 MiB before parsing. Output is buffered before this size check, so it is not a streaming memory bound. Native Windows calls have no separate timeout; operating-system stalls can delay collection. Local-drive and reparse checks reduce unintended traversal but cannot eliminate filesystem races between checking and reading a path.
+PowerShell queries default to a 30-second timeout, with 120 seconds for Defender's detections, and reject captured stdout larger than 32 MiB before parsing. Output is buffered before this size check, so it is not a streaming memory bound. Native Windows calls have no separate timeout; operating-system stalls can delay collection. Local-drive and reparse checks reduce unintended traversal but cannot eliminate filesystem races between checking and reading a path.
 
 Task schedules retain their raw boundaries. An offsetless date stays raw with no normalized timestamp; the collector never assigns the local timezone by guess. Task definitions come from the local [Get-ScheduledTask inventory](https://learn.microsoft.com/en-us/powershell/module/scheduledtasks/get-scheduledtask?view=windowsserver2025-ps).
 
@@ -58,6 +59,26 @@ The output directory must already exist. Existing destinations are refused unles
 | 130 | Interrupted |
 
 An `ok` run means the declared scope was queried successfully, not that the endpoint inventory is exhaustive. Coverage issues are separate from findings and severity. Snapshot contents can include sensitive command arguments and identity data; review the actual content before sharing it.
+
+## Microsoft Defender's records
+
+Microsoft Defender Antivirus is part of Windows and keeps a record of what it detected. IRSnapshot reads that record and Defender's state with the Windows commands [`Get-MpComputerStatus`](https://learn.microsoft.com/en-us/powershell/module/defender/get-mpcomputerstatus), [`Get-MpThreat`](https://learn.microsoft.com/en-us/powershell/module/defender/get-mpthreat), [`Get-MpThreatDetection`](https://learn.microsoft.com/en-us/powershell/module/defender/get-mpthreatdetection) and [`Get-MpPreference`](https://learn.microsoft.com/en-us/powershell/module/defender/get-mppreference). It does not start a scan, remove anything or change a setting. This happens before the first program file is read, so these records do not include a reaction to the file check.
+
+Each detection keeps the values Defender reported: malware name and ID, status code, the result of the action, further actions needed, whether the threat is active, whether it ran, the program involved, the files or locations, and the times. The user name is left out, but paths can contain it.
+
+From Defender's settings, only the actions set for threats are used. The threats and threat levels that Defender is set to allow are kept with their ID or level and the action. The name comes from a detection of the same threat, so a threat without a detection still on record has only its ID. Defender deletes old detections after a while. In the test on Windows 11, a threat that was allowed by a policy was listed in the same way as one that was allowed on the PC. Exclusions and all other settings are not included.
+
+| Defender | Effect on the source |
+|---|---|
+| On, or a backup to another antivirus (passive mode), and its records read | `ok` |
+| Turned off, or not installed | `ok`, with a note in the reports to check which antivirus protects the PC |
+| State, date of the definitions, records or allowed threats unreadable or unclear | `partial`, exit code 3 |
+
+Run IRSnapshot as administrator. On the one Windows 11 installation used for testing, a standard user saw the same Defender records as an administrator, but other versions and settings were not tested. Without administrator rights, the reports say so and the outcome is not "Investigation complete".
+
+Limits: 200 detections, 200 allowed threats, 10 files or locations per detection and 1,024 characters per value. Detections that are not confirmed as removed come first, then the newest. Allowed threat levels come first, then allowed threats that were detected on the PC. Everything left out or shortened is marked. If the snapshot would be too large to save, the file records are left out first, and then the files and programs named in Defender's detections. The detections themselves stay, each is then judged on its own, and the source is marked partial. If even that is too large, all Defender records are left out, the source is marked failed and its issue gives their number. A threat that Defender lists as active without a detection record also marks the source partial.
+
+The records can contain full command lines and web addresses. Review them before sharing a snapshot or report.
 
 ## File fingerprints
 
@@ -93,7 +114,7 @@ Files stored only online are skipped, because reading one would download it. Fil
 From the installed source checkout in PowerShell:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests/test_windows_adapters.py tests/test_collectors.py tests/test_collection_pipeline.py tests/test_collect_cli.py -q
+.\.venv\Scripts\python.exe -m pytest tests/test_windows_adapters.py tests/test_defender_queries.py tests/test_collectors.py tests/test_collection_pipeline.py tests/test_collect_cli.py -q
 .\.venv\Scripts\python.exe -m pytest tests/test_windows_smoke.py -m windows_live -q
 .\.venv\Scripts\irsnapshot.exe collect --output snapshot.json
 $LASTEXITCODE

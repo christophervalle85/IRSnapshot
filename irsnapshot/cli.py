@@ -14,9 +14,10 @@ from irsnapshot.investigation import (RESERVED_NAMES, InvestigationError, Invest
                                       run_investigation)
 from irsnapshot.malware_list import MalwareList, MalwareListError, load_malware_list
 from irsnapshot.reporting.html_report import write_html_report
-from irsnapshot.models import AnalysisResult, CollectionStatus, InvestigationReport, summarize_files
+from irsnapshot.models import AnalysisResult, CollectionStatus, InvestigationReport, summarize_defender, summarize_files
 from irsnapshot.reporting.console import render_console
-from irsnapshot.reporting.coverage import FILE_CHECK_WARNING, coverage_text, malware_list_text, report_outcome
+from irsnapshot.reporting.coverage import (FILE_CHECK_WARNING, coverage_text, defender_result_text, defender_text,
+                                           malware_list_text, report_outcome)
 from irsnapshot.reporting.json_report import write_json_report
 from irsnapshot.reporting.process_tree import safe_text
 from irsnapshot.storage import SnapshotValidationError, load_snapshot, write_snapshot
@@ -116,9 +117,12 @@ def _guard_list(source: Path | None, *outputs: Path | None) -> None:
 
 
 def _keep_match(analysis: AnalysisResult | None) -> None:
-    """Still tell about a match when the report that would show it was not finished."""
+    """Still tell about malware when the report that would show it was not finished."""
     if analysis is not None and analysis.malware_list is not None and analysis.malware_list.files_matched:
         typer.echo(malware_list_text(analysis), err=True)
+    check = analysis.defender_check if analysis is not None else None
+    if check is not None and (check.not_removed or check.allowed_threats or check.allowed_levels):
+        typer.echo(defender_result_text(analysis), err=True)
 
 
 @app.command()
@@ -162,6 +166,7 @@ def collect(
         f'{len(run.issues)} issue{"s" if len(run.issues) != 1 else ""})'
         for run in snapshot.collector_runs))
     typer.echo(coverage_text(summarize_files(snapshot)))
+    typer.echo(defender_text(summarize_defender(snapshot)))
     partial = any(run.status != CollectionStatus.OK for run in snapshot.collector_runs)
     if partial:
         typer.echo('Analyze saved snapshot to inspect issues.')
@@ -217,6 +222,7 @@ def _report_summary(report: InvestigationReport, output: Path) -> None:
         f'{run.collector.value} {run.status.value} ({run.item_count} items, {len(run.issues)} issues)'
         for run in report.snapshot.collector_runs))
     typer.echo(coverage_text(report.analysis.file_check))
+    typer.echo(defender_result_text(report.analysis))
     typer.echo(malware_list_text(report.analysis))
     if not report.analysis.findings:
         typer.echo('No findings from supported rules and available evidence; this is not malware clearance.')

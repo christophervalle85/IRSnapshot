@@ -10,7 +10,7 @@ from threading import Event
 
 import pytest
 
-from irsnapshot.models import CollectionStatus, CollectorName, InvestigationReport, SystemSnapshot, summarize_files
+from irsnapshot.models import CollectionStatus, CollectorName, InvestigationReport, SystemSnapshot, summarize_defender, summarize_files
 from irsnapshot.pipeline import collect_snapshot
 from irsnapshot.storage import load_snapshot, write_snapshot
 
@@ -40,13 +40,18 @@ def test_live_read_only_snapshot_round_trip(tmp_path):
     snapshot = collect_snapshot()
     validated = SystemSnapshot.model_validate(snapshot)
     assert {run.collector for run in validated.collector_runs} == set(CollectorName)
-    assert len(validated.collector_runs) == 8
+    assert len(validated.collector_runs) == 9
     assert validated.system is not None and validated.system.hostname
     assert validated.processes
     # Counts only, so a failure cannot print what was collected.
     files, file_count = summarize_files(validated), len(validated.files)
     assert files.state == 'checked' and files.read > 0
     assert files.sources_not_reached == 0 or file_count == 2000
+    # The state depends on the PC, but it must be known, and records are only missing with an issue.
+    defender, run = summarize_defender(validated), next(
+        run for run in validated.collector_runs if run.collector == CollectorName.DEFENDER)
+    assert defender.state != 'unknown' or run.issues
+    assert defender.history != 'not_read' or defender.state in ('off', 'not_installed') or run.issues
     destination = tmp_path / "live.snapshot.json"
     write_snapshot(validated, destination)
     assert load_snapshot(destination).snapshot_id == validated.snapshot_id
@@ -249,6 +254,7 @@ def test_live_cli_investigation_preserves_evidence_and_reports_coverage(tmp_path
                 'issues': dict(Counter(issue.category for issue in run.issues)),
             } for run in evidence.collector_runs},
             'files': summarize_files(evidence).model_dump(mode='json'),
+            'defender': summarize_defender(evidence).model_dump(mode='json'),
         }
         with capsys.disabled():
             print('Live coverage: ' + json.dumps(summary, sort_keys=True), flush=True)

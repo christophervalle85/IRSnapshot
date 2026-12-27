@@ -3,8 +3,10 @@ from collections.abc import Mapping
 import ntpath
 from typing import Literal
 
-from irsnapshot.models import (AnalysisResult, CollectionStatus, FileCheckSummary, FileReason, InvestigationReport,
-                               PersistenceArtifact, ProcessArtifact)
+from irsnapshot.models import (DEFENDER_RULE_IDS, AnalysisResult, CollectionStatus, DefenderAllowed,
+                               DefenderCheck, DefenderDetection, FileCheckSummary, FileReason,
+                               Finding, InvestigationReport, PersistenceArtifact, ProcessArtifact, SystemSnapshot)
+from irsnapshot.rules.defender_rules import allowed_text, superseded_text
 
 FILE_CHECK_WARNING = (
     'Program files will be read to record their SHA-256. This can make antivirus software remove '
@@ -15,6 +17,14 @@ FILES_NOTE = (
     'program started from. A SHA-256 identifies a file. It does not say if the file is good or bad.')
 
 LIST_NOTE = 'IRSnapshot cannot tell how old or complete this list is.'
+
+DEFENDER_NOTE = (
+    'These are the records of Microsoft Defender Antivirus and the threats it is set to allow, read before any program '
+    'file was opened. '
+    'IRSnapshot did not scan for malware, and someone with administrator rights can change what Defender reports.')
+
+# Older Defender definitions than this may miss newer malware, so the outcome is not complete.
+MAX_DEFINITIONS_AGE_DAYS = 7
 
 # More references than this are cut in a finding, so its text stays in view. JSON has all of them.
 SHOWN_REFERENCES = 20
@@ -133,6 +143,111 @@ def malware_list_text(analysis: AnalysisResult) -> str:
     return text
 
 
+_DEFENDER_STATE = {
+    'on': 'on.',
+    'real_time_off': 'on, but real-time protection is off.',
+    'passive': 'running only as a backup to another antivirus (passive mode). Check the records of that antivirus too.',
+    'off': 'turned off. Check if another antivirus protects this PC. Malware can also turn Defender off.',
+    'not_installed': 'not found, which is unusual on Windows 10 and 11. Check which antivirus protects this PC.',
+    'unknown': 'its state could not be read.',
+}
+
+
+_NOT_ADMIN = 'IRSnapshot was not run as administrator, so run it as administrator'
+_ADMIN_UNKNOWN = 'It is not known if IRSnapshot was run as administrator, so run it as administrator'
+
+
+def _definitions_text(check: DefenderCheck) -> str:
+    age = check.definitions_age_days
+    if age is None or age <= MAX_DEFINITIONS_AGE_DAYS:
+        return ''
+    return f' Its definitions were more than {age - 1:,} days old, so it may have missed newer malware.'
+
+
+def _history_text(check: DefenderCheck) -> str:
+    if check.state == 'not_installed':
+        return ''
+    if check.history == 'not_read':
+        return (' Its earlier detections and the threats it is set to allow were not read.'
+                if check.allowed_list == 'not_read' else ' Its earlier detections were not read.')
+    if not check.detections:
+        return {'read': ' No detections on record. That does not mean the PC is safe.',
+                'partly_read': ' No detection could be read, but some records are missing.',
+                'not_admin': f' No detections on record. {_NOT_ADMIN} to be sure.',
+                'admin_unknown': f' No detections on record. {_ADMIN_UNKNOWN} to be sure.'}[check.history]
+    text = (f' {_counted(check.detections, "detection", "detections")} on record, '
+            f'{check.not_removed} not confirmed as removed.')
+    if check.superseded:
+        text += f' {superseded_text(check.superseded)}'
+    return text + {'read': '', 'partly_read': ' Some records are missing.',
+                   'not_admin': f' {_NOT_ADMIN} to be sure that none are missing.',
+                   'admin_unknown': f' {_ADMIN_UNKNOWN} to be sure that none are missing.'}[check.history]
+
+
+def _allowed_text(check: DefenderCheck) -> str:
+    text = ''
+    if check.allowed_threats or check.allowed_levels:
+        text = f' Defender is {allowed_text(check.allowed_threats, check.allowed_levels)}.'
+    if check.allowed_list == 'partly_read':
+        text += ' Some of the threats it is set to allow could not be read.'
+    elif check.allowed_list == 'not_read' and check.history != 'not_read':
+        text += ' The threats it is set to allow were not read.'
+    return text
+
+
+def defender_text(check: DefenderCheck | None) -> str:
+    """Describe Defender's state and records in one line. None means the analysis predates it."""
+    if check is None or check.state == 'not_captured':
+        return 'Microsoft Defender: this snapshot was made before Defender checks existed.'
+    return (f'Microsoft Defender: {_DEFENDER_STATE[check.state]}{_definitions_text(check)}{_history_text(check)}'
+            f'{_allowed_text(check)}')
+
+
+def defender_result_text(analysis: AnalysisResult) -> str:
+    """Add to the Defender line what the rest of the analysis knows about it."""
+    text = defender_text(analysis.defender_check)
+    if any(map(analysis.rule_failed, DEFENDER_RULE_IDS)):
+        text += ' Not every finding could be created.'
+    if analysis.file_check and 'blocked_by_antivirus' in analysis.file_check.reasons:
+        text += ' Antivirus blocked a file after these records were read. Run IRSnapshot again to see any new record.'
+    return text
+
+
+def finding_detections(finding: Finding, snapshot: SystemSnapshot) -> list[DefenderDetection]:
+    """The detections a finding is about, the newest first."""
+    wanted = set(finding.artifact_ids)
+    found = [item for item in snapshot.defender_detections if item.artifact_id in wanted]
+    return sorted(found, key=lambda item: (item.changed_at is not None, item.changed_at and item.changed_at.timestamp(),
+                                           item.artifact_id.int), reverse=True)
+
+
+def finding_allowed(finding: Finding, snapshot: SystemSnapshot) -> list[DefenderAllowed]:
+    """The allowed threats and levels a finding is about, in the order they were read."""
+    wanted = set(finding.artifact_ids)
+    return [item for item in snapshot.defender_allowed if item.artifact_id in wanted]
+
+
+def detection_name(item: DefenderDetection | DefenderAllowed) -> str:
+    if isinstance(item, DefenderAllowed) and item.threat_level is not None:
+        return f'Every threat of level {item.threat_level}'
+    return item.threat_name or f'Name not available (threat ID {"unknown" if item.threat_id is None else item.threat_id})'
+
+
+def detection_ran_text(item: DefenderDetection) -> str:
+    return {True: 'Yes, according to Defender', False: 'No, according to Defender',
+            None: 'Not recorded'}[item.did_execute]
+
+
+def detection_limits_text(item: DefenderDetection) -> str | None:
+    """Say what is missing from a record that was too long to keep in full."""
+    parts = []
+    if item.resources_left_out:
+        parts.append(f'Files or locations left out: {item.resources_left_out:,}.')
+    if item.text_shortened:
+        parts.append('Long text was shortened.')
+    return ' '.join(parts) or None
+
+
 def not_reached_text(summary: FileCheckSummary) -> str:
     missed = summary.sources_not_reached
     return f'{missed} ' + ('process or startup entry' if missed == 1 else 'processes or startup entries')
@@ -152,6 +267,11 @@ def report_outcome(report: InvestigationReport) -> Literal['partial', 'limited',
     files = report.analysis.file_check
     if (files is None or files.state != 'checked' or not files.read or files.not_read
             or files.sources_not_reached):
+        return 'limited'
+    defender = report.analysis.defender_check
+    # Defender's allow list needs no check here: when it was not read, the run is partial.
+    if (defender is None or (defender.state, defender.history) != ('on', 'read')
+            or defender.definitions_age_days is None or defender.definitions_age_days > MAX_DEFINITIONS_AGE_DAYS):
         return 'limited'
     listed = report.analysis.malware_list
     if listed is None or listed.state != 'checked' or listed.rows_rejected:

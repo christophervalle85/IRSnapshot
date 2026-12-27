@@ -7,12 +7,14 @@ import re
 
 from jinja2 import Environment, StrictUndefined
 
-from irsnapshot.models import InvestigationReport
-from irsnapshot.reporting.coverage import (FILES_NOTE, LIST_NOTE, REASON_TEXT, SHOWN_REFERENCES, SHOWN_SOURCES,
-                                           coverage_text, launcher_note, malware_list_text, nothing_unread_text,
+from irsnapshot.models import DEFENDER_RULE_IDS, InvestigationReport
+from irsnapshot.reporting.coverage import (DEFENDER_NOTE, FILES_NOTE, LIST_NOTE, REASON_TEXT, SHOWN_REFERENCES,
+                                           SHOWN_SOURCES, coverage_text, defender_result_text, detection_limits_text,
+                                           detection_name, detection_ran_text, finding_allowed, finding_detections, launcher_note, malware_list_text, nothing_unread_text,
                                            report_outcome, size_text, source_label, unchecked_text)
 from irsnapshot.reporting.json_report import MAX_REPORT_BYTES
 from irsnapshot.reporting.process_tree import escape_hidden, safe_text
+from irsnapshot.rules.defender_rules import ACTION_TEXT, status_text
 from irsnapshot.severity import Severity
 from irsnapshot.storage import _publish_bytes
 
@@ -73,7 +75,7 @@ def render_html(report: InvestigationReport) -> str:
             files_by_source.setdefault(ident, []).append(item)
     raw_groups = [('system', [snapshot.system] if snapshot.system else []),
                   *[(name, getattr(snapshot, name)) for name in
-                    ('processes', 'network', 'users', 'services', 'scheduled_tasks', 'persistence', 'files')]]
+                    ('processes', 'network', 'users', 'services', 'scheduled_tasks', 'persistence', 'defender', 'files')]]
     environment = Environment(autoescape=True, undefined=StrictUndefined, keep_trailing_newline=True, finalize=_visible)
     environment.filters.update(utc=_utc, evidence_json=_json, visible_lines=_visible_lines, size=size_text)
     template = environment.from_string(files('irsnapshot.reporting').joinpath('templates/report.html.j2').read_text(encoding='utf-8'))
@@ -91,6 +93,17 @@ def render_html(report: InvestigationReport) -> str:
         files_by_id=files_by_id, finding_files={
             finding.finding_id: [files_by_id[ident] for ident in finding.artifact_ids if ident in files_by_id]
             for finding in findings},
+        defender_line=defender_result_text(analysis), defender_note=DEFENDER_NOTE,
+        # Only complete records can say that there is nothing to report.
+        defender_judged=(analysis.defender_check is not None and analysis.defender_check.history == 'read'
+                         and analysis.defender_check.allowed_list == 'read'
+                         and not any(map(analysis.rule_failed, DEFENDER_RULE_IDS))),
+        defender_ids={item.artifact_id for item in snapshot.defender or []},
+        finding_detections={finding.finding_id: finding_detections(finding, snapshot) for finding in findings},
+        finding_allowed={finding.finding_id: finding_allowed(finding, snapshot) for finding in findings},
+        action_text=ACTION_TEXT,
+        detection_name=detection_name, detection_ran=detection_ran_text, detection_limits=detection_limits_text,
+        detection_status=status_text,
         reason_text=REASON_TEXT, launcher_note=launcher_note, shown_sources=SHOWN_SOURCES,
         source_labels={item.artifact_id: source_label(item) for item in [*snapshot.processes, *snapshot.persistence]},
     )

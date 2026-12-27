@@ -752,6 +752,20 @@ RULE_GUIDANCE = {
         "Take the PC off the network.",
         "Keep the file and do not open it.",
         "Check where the list came from.")),
+    "IRS-D001": (None, (
+        "Open Windows Security and review Protection history.",
+        "Run a full scan or a Microsoft Defender Offline scan.",
+        "Check whether the listed files still exist. Do not open them.")),
+    "IRS-D002": (None, (
+        "Find out how it arrived, for example a download, an email or a USB drive.",
+        "Check whether the same malware was detected more than once.",
+        "Review the startup entries for anything it left behind.")),
+    "IRS-D003": (None, (
+        "Find out who allowed it and why. Event 5007 in the Defender event log shows when the setting changed. "
+        "If there is no such event, check whether a policy sets it.",
+        "If nobody meant to allow it, undo the setting and run a full scan.",
+        "Check whether the malware is on this PC, even if the scan finds nothing. Do not open it.",
+        "If only an ID is shown, look up its name in PowerShell with Get-MpThreatCatalog -ThreatID and that number.")),
 }
 
 

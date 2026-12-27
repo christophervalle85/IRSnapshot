@@ -226,7 +226,7 @@ New cases exercise typed PowerShell envelopes and zero/one/many results, UTF-8 a
 
 A logging regression showed that default traceback logging could expose terminal controls from a source exception. The repair retains readable chained diagnostics while escaping those controls before logging; its CLI regression verifies visible escapes, preserved traceback context, and a saved partial snapshot.
 
-An end-to-end fixture test uses all seven real collectors through the collection pipeline with only the Windows adapter replaced. It validates the snapshot, writes and reloads it, checks source references, and runs the actual analysis engine. Separate pipeline failure tests ensure malformed references, unexpected exceptions, context mutation, and invalid intervals do not erase other collectors' results. No fixture command or live endpoint query was executed.
+An end-to-end fixture test uses all the real collectors through the collection pipeline with only the Windows adapter replaced. It validates the snapshot, writes and reloads it, checks source references, and runs the actual analysis engine. Separate pipeline failure tests ensure malformed references, unexpected exceptions, context mutation, and invalid intervals do not erase other collectors' results. No fixture command or live endpoint query was executed.
 
 The installed package imported from its new environment's `site-packages`; metadata and CLI reported `0.4.0`. Saved sample reports validated against `InvestigationReport` and retained the original snapshots. Repeated explicit overwrites were byte-identical, and refused writes preserved earlier files. Dependency versions remain those recorded for Milestone 3 below.
 

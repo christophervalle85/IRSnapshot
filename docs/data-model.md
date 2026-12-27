@@ -1,6 +1,6 @@
 # IRSnapshot data model
 
-Snapshot schema `1.0`, analysis schema `1.1`, bundled ruleset `1.1.0`. Analysis reports written with schema `1.0` still validate.
+Snapshot schema `1.1`, analysis schema `1.2`, bundled ruleset `1.1.0`. Snapshots written with schema `1.0` and analysis reports written with `1.0` or `1.1` still validate. They have no file evidence.
 
 The tables below specify the serialized data model used by collection, analysis, and reporting. `T?` means `T | None`, with a default of `None`. Collections use `list[T]` with independent empty defaults, except Finding.artifact_ids and Finding.evidence, which are required and nonempty. Other fields are required unless a default is stated. No arbitrary `dict[str, Any]` crosses component boundaries. External API dictionaries are validated at typed adapter boundaries.
 
@@ -11,7 +11,8 @@ The tables below specify the serialized data model used by collection, analysis,
 - `ArtifactID`, `SnapshotID`, and `FindingID` are UUIDs serialized as strings. Artifact IDs are generated once during normalization, unique within a snapshot, and preserved during loading and analysis. PIDs alone are never artifact IDs.
 - `PID` is an integer greater than or equal to zero; `Port` is an integer in 0–65535. PID 0 is a valid value, distinct from unavailable.
 - `Severity` is `informational | low | medium | high | critical`, with an explicit ordering in `severity.py`. Initial rules do not assign critical severity.
-- `CollectorName` is `system | processes | network | users | services | scheduled_tasks | persistence`.
+- `CollectorName` is `system | processes | network | users | services | scheduled_tasks | persistence | files`.
+- `FileReason` is the closed list of reasons in the [schema file](snapshot.schema.json). [Collection](collection.md#file-fingerprints) explains them.
 - `CollectionStatus` is `ok | partial | failed | skipped`. `ok` means the declared scope was queried successfully, not that the machine has no unobserved evidence.
 - Every artifact inherits `artifact_id: UUID`, `observed_at: Timestamp`, and `collector: CollectorName`.
 - Windows paths are stored as strings and interpreted with Windows semantics (`PureWindowsPath`/`ntpath`), never resolved against the analysis machine's filesystem.
@@ -31,11 +32,12 @@ The tables below specify the serialized data model used by collection, analysis,
 | `TaskTrigger` | `kind: str`, `enabled: bool?`, `start_boundary_raw: str?`, `end_boundary_raw: str?`, `start_at: Timestamp?`, `end_at: Timestamp?`, `user_id: str?`, `repetition_interval: str?` | Boundaries are schedules, not evidence that a task ran. Unknown trigger classes retain their type name. |
 | `ScheduledTaskArtifact` | `name: str`, `task_path: str`, `state: str?`, `enabled: bool?`, `principal: str?`, `actions: list[TaskAction]`, `triggers: list[TaskTrigger]` | Captures all actions and obtainable trigger metadata; full namespace path identifies the task. |
 | `PersistenceArtifact` | `kind: run_key/startup_folder/scheduled_task/service`, `location: str`, `entry_name: str`, `command: str?`, `target_path: str?`, `owner_sid: str?`, `registry_view: native/32/64?`, `registry_value_type: str?`, `enabled: bool?`, `source_artifact_id: UUID?`, `action_index: int?` | Run values and Startup files are collected directly. Service/task entries reference their source artifact; task entries identify their action. Unknown shortcut targets remain unknown. |
+| `FileArtifact` | `path: str?`, `opened_path: str?`, `source_artifact_ids: list[UUID]`, `state: read/not_read`, `reason: FileReason?`, `size: int >= 0?`, `sha256: str?` | The file at a path during collection. A read file has a path, size and SHA-256; any other has a reason. `opened_path` is set only when Windows opened a different path. Sources are processes and persistence entries. |
 | `KnownPath` | `kind: profile/appdata/local_appdata/temp/startup/common_startup/windows`, `path: str`, `owner_sid: str?`, `source: str` | Typed helper describing endpoint-derived directory roots, with provenance. |
 | `EnvironmentValue` | `name: str`, `value: str`, `owner_sid: str?` | Captures only path variables needed for interpretation; never dumps the full environment. |
 | `PathContext` | `known_paths: list[KnownPath]`, `environment: list[EnvironmentValue]` | Travels with the snapshot so reanalysis does not consult the analyst host's environment. |
 
-The artifact base applies to SystemInfo, ProcessArtifact, NetworkConnection, UserArtifact, ServiceArtifact, ScheduledTaskArtifact, and PersistenceArtifact. The other types in this table are nested helpers.
+The artifact base applies to SystemInfo, ProcessArtifact, NetworkConnection, UserArtifact, ServiceArtifact, ScheduledTaskArtifact, PersistenceArtifact, and FileArtifact. The other types in this table are nested helpers.
 
 ### Collection coverage and snapshot envelope
 
@@ -44,9 +46,9 @@ The artifact base applies to SystemInfo, ProcessArtifact, NetworkConnection, Use
 | `CollectionIssue` | `collector: CollectorName`, `category: access_denied/disappeared/timeout/unavailable/parse_error/invalid_data/unexpected_error`, `message: str`, `observed_at: Timestamp`, `artifact_id: UUID?`, `target: str?`, `field: str?`, `exception_type: str?` |
 | `CollectorRun` | `collector: CollectorName`, `status: CollectionStatus`, `started_at: Timestamp`, `finished_at: Timestamp`, `item_count: int >= 0`, `scope: list[str]`, `issues: list[CollectionIssue]` |
 | `CollectorResult[T]` | `items: list[T]`, `run: CollectorRun` |
-| `SystemSnapshot` | `schema_version: Literal["1.0"] = "1.0"`, `snapshot_id: UUID`, `tool_version: str`, `started_at: Timestamp`, `finished_at: Timestamp`, `system: SystemInfo?`, `processes: list[ProcessArtifact]`, `network: list[NetworkConnection]`, `users: list[UserArtifact]`, `services: list[ServiceArtifact]`, `scheduled_tasks: list[ScheduledTaskArtifact]`, `persistence: list[PersistenceArtifact]`, `path_context: PathContext`, `collector_runs: list[CollectorRun]` |
+| `SystemSnapshot` | `schema_version: Literal["1.0", "1.1"] = "1.1"`, `snapshot_id: UUID`, `tool_version: str`, `started_at: Timestamp`, `finished_at: Timestamp`, `system: SystemInfo?`, `processes: list[ProcessArtifact]`, `network: list[NetworkConnection]`, `users: list[UserArtifact]`, `services: list[ServiceArtifact]`, `scheduled_tasks: list[ScheduledTaskArtifact]`, `persistence: list[PersistenceArtifact]`, `files: list[FileArtifact]?`, `path_context: PathContext`, `collector_runs: list[CollectorRun]` |
 
-Every completed collection attempt records all seven collector runs, including failed/skipped ones. A successful empty query is `ok` with zero items. A partly unreadable process is retained alongside field-specific issues. A missing Run key or empty Startup directory is an ordinary empty result, not an exception-shaped failure. Failed queries cannot masquerade as empty successes.
+Every completed collection attempt records all eight collector runs, including failed/skipped ones. A schema `1.0` snapshot has seven, without `files`. A successful empty query is `ok` with zero items. A partly unreadable process is retained alongside field-specific issues. A missing Run key or empty Startup directory is an ordinary empty result, not an exception-shaped failure. Failed queries cannot masquerade as empty successes.
 
 ### Findings and derived analysis
 
@@ -60,7 +62,8 @@ Every completed collection attempt records all seven collector runs, including f
 | `FindingContext` | `finding_id: UUID`, `process_ids: list[UUID]`, `ancestor_ids: list[UUID]`, `child_ids: list[UUID]`, `connection_ids: list[UUID]` |
 | `TimelineEvent` | `timestamp: Timestamp`, `kind: boot/process_start/user_logon/collection_start/collection_end`, `basis: reported/observed`, `description: str`, `artifact_ids: list[UUID]` |
 | `AnalysisIssue` | `component: str`, `message: str`, `artifact_ids: list[UUID]`, `rule_id: str?` |
-| `AnalysisResult` | `schema_version: Literal["1.0", "1.1"] = "1.1"`, `snapshot_id: UUID`, `ruleset_version: str`, `complete: bool`, `findings: list[Finding]`, `process_tree: ProcessTree`, `network_links: list[NetworkProcessLink]`, `finding_context: list[FindingContext]`, `timeline: list[TimelineEvent]`, `issues: list[AnalysisIssue]` |
+| `FileCheckSummary` | `state: checked/skipped/failed/not_captured`, `read: int >= 0`, `not_read: int >= 0`, `reasons: dict[FileReason, int]`, `sources_not_reached: int >= 0` |
+| `AnalysisResult` | `schema_version: Literal["1.0", "1.1", "1.2"] = "1.2"`, `snapshot_id: UUID`, `ruleset_version: str`, `complete: bool`, `findings: list[Finding]`, `process_tree: ProcessTree`, `network_links: list[NetworkProcessLink]`, `finding_context: list[FindingContext]`, `timeline: list[TimelineEvent]`, `issues: list[AnalysisIssue]`, `file_check: FileCheckSummary?` |
 | `InvestigationReport` | `snapshot: SystemSnapshot`, `analysis: AnalysisResult` |
 
 Findings require at least one evidence item and referenced artifact. The analysis engine generates deterministic finding IDs and validates derived results against this contract.
@@ -68,7 +71,7 @@ Findings require at least one evidence item and referenced artifact. The analysi
 
 ## Validation boundaries
 
-Models normalize aware ISO 8601 timestamps to UTC and reject numeric epoch inputs. Collector scope must be explicit. A failed or skipped collector has zero records and at least one issue; a partial collector retains valid records and explains failures. Every snapshot contains exactly one run per collector. A successful run may be empty where absence is meaningful. Storage additionally requires an explicit `schema_version: "1.0"` and rejects duplicate JSON keys, unsupported versions and text that is not valid Unicode.
+Models normalize aware ISO 8601 timestamps to UTC and reject numeric epoch inputs. Collector scope must be explicit. A failed or skipped collector has zero records and at least one issue; a partial collector retains valid records and explains failures. Every snapshot contains exactly one run per collector. A successful run may be empty where absence is meaningful. Storage additionally requires an explicit `schema_version` of `"1.0"` or `"1.1"` and rejects duplicate JSON keys, unsupported versions and text that is not valid Unicode.
 
 Serialized Windows paths are strings, not host-resolved Path objects. Raw scheduled boundaries without offsets are retained without creating a normalized event time. Report models validate reference endpoints; they do not establish causal or temporal correlation. ProcessTree validates structure but never constructs a tree.
 

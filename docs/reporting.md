@@ -20,20 +20,31 @@ Open the generated HTML file directly in a browser. It has embedded CSS, ordinar
 
 The report includes:
 
-- Summary counts, seven-source coverage, and separate analysis completeness.
+- Summary counts, coverage of all eight sources, a line with the files read and not read, and separate analysis completeness.
 - Available system facts and collecting identity, with unavailable values labelled.
 - Severity-ordered findings, original evidence, and structural context.
 - Process ancestry with missing/uncertain parent labels and processes referenced by findings.
 - Network records with explicit ownership-association status, including unresolved owners.
 - Persistence findings and an expandable inventory, with complete raw source evidence available.
+- Files read, with SHA-256, size and links to the processes or startup entries that use them, and files not read, grouped by reason.
 - A factual UTC timeline distinguishing reported events from observed collection boundaries.
 - Collection/analysis issues and expandable raw evidence.
+
+The summary shows one of three outcomes:
+
+| Outcome | Meaning | Exit code |
+|---|---|---|
+| Investigation complete | Every source succeeded and every file on record was read | 0 |
+| Finished, some checks not run | Nothing failed, but some files were not read, or the snapshot predates file checks | 0 |
+| Partial investigation | A source or the analysis was incomplete, or the file check was skipped | 3 |
+
+Most Windows PCs have startup entries that cannot be traced to a file, so the middle outcome is common.
 
 Each finding shows its ATT&CK tag, if it has one, and a numbered "What to check next" list. The console prints both, and `analysis.json` carries them in `mitre_technique` and `next_steps`. See [tags and next steps](rules.md#attck-tags-and-next-steps).
 
 For IRS-P001, the HTML report shows [decoded PowerShell](rules.md#decoded-encoded-commands) in an open block with its line breaks kept, next to a "Do not paste into PowerShell" warning. The console and HTML reports show hidden, control and direction-changing characters as visible codes such as `\u202e`. Text that literally contains those characters looks the same there; `analysis.json` keeps the difference. The console prints at most 200 rows of one decoded command; the JSON and HTML reports have all of it. `analysis.json` stores captured and decoded values as they are, apart from normal JSON escaping, so handle it with the same care. A report that contains a readable script may be flagged by antivirus software.
 
-Console output includes collection coverage, analysis status, prioritized findings, original evidence, process context, network associations and the UTC timeline. Characters the terminal's encoding lacks are escaped. A row marked with `>` continues the line above it. The process tree stops indenting after 10 levels, or fewer in a narrow window, and shows deeper processes as `[level 12; parent PID 340]` before the name. Finding IDs and ordering are reproducible for the same snapshot and ruleset. A rule that fails produces an issue and an incomplete analysis while the other rules continue.
+Console output includes collection coverage, analysis status, prioritized findings, original evidence, process context, network associations, files and the UTC timeline. Files without a path appear there as counts only. Characters the terminal's encoding lacks are escaped. A row marked with `>` continues the line above it. The process tree stops indenting after 10 levels, or fewer in a narrow window, and shows deeper processes as `[level 12; parent PID 340]` before the name. Finding IDs and ordering are reproducible for the same snapshot and ruleset. A rule that fails produces an issue and an incomplete analysis while the other rules continue.
 
 An empty or zero-finding section is not proof of a clean endpoint. Check coverage first: a failed source is different from a successful query that returned no records. A PID match does not establish historical process ownership; scheduled trigger boundaries do not establish actual execution.
 
@@ -50,7 +61,7 @@ Use a new or empty directory. A successful run produces:
 
 | File | Contents |
 |---|---|
-| `snapshot.json` | Validated collected evidence and all seven coverage records |
+| `snapshot.json` | Validated collected evidence and all eight coverage records |
 | `analysis.json` | `InvestigationReport`, containing the original snapshot and derived analysis |
 | `report.html` | Standalone human-readable presentation of that same report |
 | `irsnapshot.log` | UTC progress and diagnostic messages, with controls escaped |
@@ -86,7 +97,7 @@ Inspect `irsnapshot.log` and coverage records to understand what succeeded. Thes
 
 | Code | Meaning |
 |---|---|
-| `0` | Requested output completed with complete collection/analysis |
+| `0` | Requested output completed and no source or analysis step failed; some files may still not have been read |
 | `1` | Fatal I/O, platform, or runtime failure; inspect available outputs/log |
 | `2` | Usage, snapshot validation, or schema failure |
 | `3` | Output completed with partial/failed/skipped collection or incomplete analysis |

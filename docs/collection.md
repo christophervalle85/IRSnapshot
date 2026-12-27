@@ -15,10 +15,11 @@ The target baseline is Windows 10/11 x64 with 64-bit Python 3.12+ and Windows Po
 | Services | Service name/display name, state, raw command, startup type, account and PID | Configured command is evidence, not proof of execution or successful executable resolution |
 | Scheduled tasks | Namespace/name, state/enabled flag/principal, every projected action and trigger | COM/other actions remain inventory; raw schedule boundaries are not execution timestamps |
 | Persistence | Current identity's HKCU and machine HKLM Run values, current/common Startup files, task/service projections | No offline hive loading or other users' HKCU; task/service source records are reused |
+| Files | SHA-256, size and path of the files behind the collected processes and persistence entries | Local disks only; not DLLs or drivers; see [file fingerprints](#file-fingerprints) |
 
 The inventory spans an interval rather than an atomic point in time. The collector and its inventory subprocesses may appear in evidence. Parent/owner associations remain subject to races and PID reuse; the analysis layer preserves uncertainty.
 
-Process and service fields use per-field error handling. A denied executable path does not discard a readable PID, name, or command line. Missing observations and malformed source data produce issues rather than guessed values. A failed collector does not stop the remaining collectors. Each snapshot records exactly seven collector runs, including failed/skipped sources.
+Process and service fields use per-field error handling. A denied executable path does not discard a readable PID, name, or command line. Missing observations and malformed source data produce issues rather than guessed values. A failed collector does not stop the remaining collectors. Each snapshot records exactly eight collector runs, including failed/skipped sources.
 
 Captured text that is not valid Unicode has the invalid characters replaced with U+FFFD. The source is marked partial with an `invalid_data` issue, and the snapshot can still be saved. Loading a snapshot file that contains such text fails with exit 2.
 
@@ -57,6 +58,33 @@ The output directory must already exist. Existing destinations are refused unles
 | 130 | Interrupted |
 
 An `ok` run means the declared scope was queried successfully, not that the endpoint inventory is exhaustive. Coverage issues are separate from findings and severity. Snapshot contents can include sensitive command arguments and identity data; review the actual content before sharing it.
+
+## File fingerprints
+
+The last collection step reads the files that the other sources point to and records a SHA-256 for each. A SHA-256 identifies the exact contents of a file. It does not say if the file is good or bad, and it describes the file at that path during collection, which can differ from the one a process started from.
+
+Each file is opened for reading only and never run. Other programs can still read, write and delete it while it is open. Reading can update a file's last-access time. It can also make antivirus software remove a file or upload it, so `collect` and `run` print a warning first. `--skip-file-check` leaves this step out; the source is then `skipped` and the exit code is 3.
+
+| Source | Files recorded |
+|---|---|
+| Process | Its executable. Scripts named in its command line are not read. |
+| Run key | The program in the command, and the script when the command names one clearly |
+| Startup folder | The file itself, a shortcut's target, and the script when there is one |
+| Service | The program in the command. The DLL behind a `svchost.exe` service is recorded as not read. |
+| Scheduled task | The program of each action, and the script when there is one. COM tasks are recorded as not read. |
+
+An unquoted path with spaces is not guessed. A path that several entries share is read once.
+
+Limits: 2,000 files, 512 MiB per file, 30 seconds per file or less when little time is left, and 120 seconds in total. Files in temporary and profile folders come first. Stored path text is limited too. If the snapshot would still be too large to save, it is saved without the file records and the source is marked failed.
+
+Every file that was not read has a reason:
+
+| Effect on the source | Reasons |
+|---|---|
+| None: outside what is checked | No path from Windows, COM task, service DLL, no full path, unclear command, unsupported path, not on a local drive, link, stored online only, folder or device, not found |
+| Marked `partial`, exit code 3 | Access denied, in use, read error, blocked by antivirus, changed while reading, too large, path too long, timed out, time limit |
+
+Files stored only online are skipped, because reading one would download it. Files on network drives are skipped too.
 
 ## Verification on Windows
 

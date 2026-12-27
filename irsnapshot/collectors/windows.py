@@ -17,7 +17,7 @@ from pydantic import ValidationError
 from irsnapshot.analyzers.paths import file_path_problem
 from irsnapshot.models import EnvironmentValue, KnownPath, PathContext, TaskAction, TaskTrigger
 from irsnapshot.collectors.contracts import (
-    AdapterIssue, DefenderDetectionsResponse, DefenderReading, DefenderStatusResponse, DetectionRecord,
+    AdapterIssue, AllowedRecord, DefenderAllowedResponse, DefenderDetectionsResponse, DefenderReading, DefenderStatusResponse, DetectionRecord,
     FileReading, NoInputs, QueryInputs, QueryResponse, RunResponse, RunValue,
     ShortcutInputs, ShortcutRecord, ShortcutsResponse, StartupFile, StartupResponse,
     SystemReading, TaskRecord, TasksResponse, UserRecord, UsersResponse, WindowsQuery,
@@ -70,6 +70,7 @@ _RESPONSE_TYPES = {
     WindowsQuery.SHORTCUTS: (ShortcutsResponse, ShortcutRecord),
     WindowsQuery.DEFENDER_STATUS: (DefenderStatusResponse, DefenderReading),
     WindowsQuery.DEFENDER_DETECTIONS: (DefenderDetectionsResponse, DetectionRecord),
+    WindowsQuery.DEFENDER_ALLOWED: (DefenderAllowedResponse, AllowedRecord),
 }
 
 

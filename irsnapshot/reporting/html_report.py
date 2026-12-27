@@ -7,14 +7,14 @@ import re
 
 from jinja2 import Environment, StrictUndefined
 
-from irsnapshot.models import DEFENDER_OPEN_RULE, DEFENDER_REMOVED_RULE, InvestigationReport
+from irsnapshot.models import DEFENDER_RULE_IDS, InvestigationReport
 from irsnapshot.reporting.coverage import (DEFENDER_NOTE, FILES_NOTE, LIST_NOTE, REASON_TEXT, SHOWN_REFERENCES,
                                            SHOWN_SOURCES, coverage_text, defender_result_text, detection_limits_text,
-                                           detection_name, detection_ran_text, finding_detections, launcher_note, malware_list_text, nothing_unread_text,
+                                           detection_name, detection_ran_text, finding_allowed, finding_detections, launcher_note, malware_list_text, nothing_unread_text,
                                            report_outcome, size_text, source_label, unchecked_text)
 from irsnapshot.reporting.json_report import MAX_REPORT_BYTES
 from irsnapshot.reporting.process_tree import escape_hidden, safe_text
-from irsnapshot.rules.defender_rules import status_text
+from irsnapshot.rules.defender_rules import ACTION_TEXT, status_text
 from irsnapshot.severity import Severity
 from irsnapshot.storage import _publish_bytes
 
@@ -96,9 +96,12 @@ def render_html(report: InvestigationReport) -> str:
         defender_line=defender_result_text(analysis), defender_note=DEFENDER_NOTE,
         # Only complete records can say that there is nothing to report.
         defender_judged=(analysis.defender_check is not None and analysis.defender_check.history == 'read'
-                         and not any(map(analysis.rule_failed, (DEFENDER_OPEN_RULE, DEFENDER_REMOVED_RULE)))),
-        detection_ids={item.artifact_id for item in snapshot.defender_detections},
+                         and analysis.defender_check.allowed_list == 'read'
+                         and not any(map(analysis.rule_failed, DEFENDER_RULE_IDS))),
+        defender_ids={item.artifact_id for item in snapshot.defender or []},
         finding_detections={finding.finding_id: finding_detections(finding, snapshot) for finding in findings},
+        finding_allowed={finding.finding_id: finding_allowed(finding, snapshot) for finding in findings},
+        action_text=ACTION_TEXT,
         detection_name=detection_name, detection_ran=detection_ran_text, detection_limits=detection_limits_text,
         detection_status=status_text,
         reason_text=REASON_TEXT, launcher_note=launcher_note, shown_sources=SHOWN_SOURCES,

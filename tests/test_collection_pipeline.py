@@ -70,7 +70,8 @@ def _system(context):
 def _defender_off(context):
     from irsnapshot.models import DefenderStatus
     return _timed_result(context, CollectorName.DEFENDER, lambda: [DefenderStatus(
-        artifact_id=UUID(int=3), observed_at=context.clock(), service="stopped", history="not_read")])
+        artifact_id=UUID(int=3), observed_at=context.clock(), service="stopped", history="not_read",
+        allowed_list="not_read")])
 
 
 def _install_collectors(monkeypatch, overrides=None):
@@ -279,7 +280,7 @@ def test_real_collectors_integrate_through_typed_adapter_and_round_trip(tmp_path
     """Catch broken interfaces between the nine real collectors and snapshot model."""
     from irsnapshot.analyzers.engine import analyze_snapshot
     from irsnapshot.collectors.contracts import (
-        DefenderDetectionsResponse, DefenderReading, DefenderStatusResponse, DetectionRecord,
+        AllowedRecord, DefenderAllowedResponse, DefenderDetectionsResponse, DefenderReading, DefenderStatusResponse, DetectionRecord,
         FileReading, RunResponse, RunValue, ShortcutRecord, ShortcutsResponse, StartupFile,
         StartupResponse, SystemReading, TaskRecord, TasksResponse, UserRecord,
         UsersResponse, WindowsQuery,
@@ -352,6 +353,8 @@ def test_real_collectors_integrate_through_typed_adapter_and_round_trip(tmp_path
                     threat_id=7, threat_name="Made:Up/Example", status_id=3, action_succeeded=True,
                     additional_actions=0, is_active=False, resources=["file:_C:\\Example\\old.exe"],
                     detected_at=datetime(2026, 9, 17, 8, tzinfo=UTC), changed_at=datetime(2026, 9, 17, 9, tzinfo=UTC))])
+            if query == WindowsQuery.DEFENDER_ALLOWED:
+                return DefenderAllowedResponse(items=[AllowedRecord(threat_id=7, action_id=6)])
             assert query == WindowsQuery.SHORTCUTS
             assert inputs.paths == ["C:\\Users\\alice\\Startup\\Example.lnk"]
             return ShortcutsResponse(items=[ShortcutRecord(
@@ -379,6 +382,7 @@ def test_real_collectors_integrate_through_typed_adapter_and_round_trip(tmp_path
     assert all(item.state == "read" for item in snapshot.files)
     assert snapshot.defender_status.history == "read"
     assert [item.threat_name for item in snapshot.defender_detections] == ["Made:Up/Example"]
+    assert [(item.threat_id, item.threat_name) for item in snapshot.defender_allowed] == [(7, "Made:Up/Example")]
     destination = tmp_path / "integrated.snapshot.json"
     write_snapshot(snapshot, destination)
     restored = load_snapshot(destination)

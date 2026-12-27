@@ -288,6 +288,7 @@ class FileArtifact(Artifact):
 
 
 DEFENDER_MAX_DETECTIONS = 200
+DEFENDER_MAX_ALLOWED = 200
 DEFENDER_MAX_RESOURCES = 10
 DEFENDER_MAX_TEXT = 1024
 
@@ -315,10 +316,12 @@ class DefenderStatus(Artifact):
     real_time_enabled: StrictBool | None = None
     definitions_updated_at: Timestamp | None = None
     history: Literal["read", "partly_read", "not_read"]
+    allowed_list: Literal["read", "partly_read", "not_read"]
 
     @model_validator(mode="after")
     def possible_state(self) -> Self:
-        if self.service in ("stopped", "not_installed") and (self.history != "not_read" or any(
+        if self.service in ("stopped", "not_installed") and (
+                (self.history, self.allowed_list) != ("not_read", "not_read") or any(
                 value is not None for value in (self.running_mode, self.service_enabled, self.antivirus_enabled,
                                                 self.real_time_enabled, self.definitions_updated_at))):
             raise ValueError("Defender cannot report anything while its service is stopped or missing")
@@ -353,7 +356,33 @@ class DefenderDetection(Artifact):
         return self
 
 
-DefenderArtifact = Annotated[DefenderStatus | DefenderDetection, Field(discriminator="kind")]
+# Allow, NoAction and None. Microsoft documents that Defender does not remove a threat with these.
+DEFENDER_ALLOWING_ACTIONS = (6, 9, 11)
+ThreatLevel = Literal["severe", "high", "moderate", "low", "unknown"]
+
+
+class DefenderAllowed(Artifact):
+    """One threat, or every threat of one level, that Defender is set to allow.
+
+    Defender keeps this apart from its detections, which can still say that the threat was removed.
+    """
+    collector: Literal[CollectorName.DEFENDER] = CollectorName.DEFENDER
+    kind: Literal["allowed"] = "allowed"
+    threat_id: StrictInt | None = None
+    threat_level: ThreatLevel | None = None
+    threat_name: DefenderText | None = None
+    action_id: Literal[DEFENDER_ALLOWING_ACTIONS]
+
+    @model_validator(mode="after")
+    def one_target(self) -> Self:
+        if (self.threat_id is None) == (self.threat_level is None):
+            raise ValueError("an allowed entry is about one threat ID or one threat level")
+        if self.threat_level is not None and self.threat_name is not None:
+            raise ValueError("a threat level has no malware name")
+        return self
+
+
+DefenderArtifact = Annotated[DefenderStatus | DefenderDetection | DefenderAllowed, Field(discriminator="kind")]
 DefenderState = Literal["on", "real_time_off", "passive", "off", "not_installed", "unknown"]
 
 
@@ -535,6 +564,10 @@ class SystemSnapshot(Model):
     def defender_detections(self) -> list[DefenderDetection]:
         return [item for item in self.defender or [] if isinstance(item, DefenderDetection)]
 
+    @property
+    def defender_allowed(self) -> list[DefenderAllowed]:
+        return [item for item in self.defender or [] if isinstance(item, DefenderAllowed)]
+
 
 def _validate_coverage(snapshot: SystemSnapshot, artifacts: list[Artifact], index: dict[UUID, Artifact]) -> None:
     runs = {run.collector: run for run in snapshot.collector_runs}
@@ -601,18 +634,21 @@ def validate_file_records(files: list[FileArtifact], run: CollectorRun, processe
         raise ValueError("file records must not repeat a path")
 
 
-def validate_defender_records(items: list[DefenderStatus | DefenderDetection], run: CollectorRun) -> None:
+def validate_defender_records(items: list[DefenderStatus | DefenderDetection | DefenderAllowed], run: CollectorRun) -> None:
     statuses = [item for item in items if isinstance(item, DefenderStatus)]
-    detections = len(items) - len(statuses)
-    if len(statuses) > 1 or detections > DEFENDER_MAX_DETECTIONS:
-        raise ValueError("Defender evidence has one status and a limited number of detections")
+    detections = sum(isinstance(item, DefenderDetection) for item in items)
+    allowed = sum(isinstance(item, DefenderAllowed) for item in items)
+    if len(statuses) > 1 or detections > DEFENDER_MAX_DETECTIONS or allowed > DEFENDER_MAX_ALLOWED:
+        raise ValueError("Defender evidence has one status and a limited number of other records")
     status = statuses[0] if statuses else None
-    if detections and (status is None or status.history == "not_read"):
-        raise ValueError("Defender detections require a status that says they were read")
+    for count, read in ((detections, status and status.history), (allowed, status and status.allowed_list)):
+        if count and read in (None, "not_read"):
+            raise ValueError("Defender records require a status that says they were read")
     if run.status == CollectionStatus.OK:
         state = defender_state(status)
         off = state in ("off", "not_installed")
-        if status is None or state == "unknown" or status.history != "read" and not (off and status.history == "not_read"):
+        if status is None or state == "unknown" or any(
+                read != "read" and not (off and read == "not_read") for read in (status.history, status.allowed_list)):
             raise ValueError("an ok Defender run requires a known state and its complete records")
         if state in ("on", "real_time_off") and status.definitions_updated_at is None:
             raise ValueError("an ok Defender run requires the date of its definitions")
@@ -746,16 +782,21 @@ class FileCheckSummary(Model):
 MALWARE_LIST_RULE = "IRS-F001"
 DEFENDER_OPEN_RULE = "IRS-D001"
 DEFENDER_REMOVED_RULE = "IRS-D002"
+DEFENDER_ALLOWED_RULE = "IRS-D003"
+DEFENDER_RULE_IDS = (DEFENDER_OPEN_RULE, DEFENDER_REMOVED_RULE, DEFENDER_ALLOWED_RULE)
 
 
 class DefenderCheck(Model):
     """Defender's state and the detections it had on record. not_captured means the snapshot predates it."""
     state: DefenderState | Literal["not_captured"]
-    history: Literal["read", "partly_read", "not_admin", "not_read"]
+    history: Literal["read", "partly_read", "not_admin", "admin_unknown", "not_read"]
     definitions_age_days: NonNegative | None = None
     detections: NonNegative = 0
     not_removed: NonNegative = 0
     superseded: NonNegative = 0
+    allowed_list: Literal["read", "partly_read", "not_read"]
+    allowed_threats: NonNegative = 0
+    allowed_levels: list[ThreatLevel] = Field(default_factory=list)
 
 
 class MalwareListCheck(Model):
@@ -906,16 +947,20 @@ def _validate_malware_list(analysis: AnalysisResult, snapshot: SystemSnapshot) -
 def summarize_defender(snapshot: SystemSnapshot) -> DefenderCheck:
     """Count Defender's detections and say how much of its records could be read."""
     if snapshot.defender is None:
-        return DefenderCheck(state="not_captured", history="not_read")
+        return DefenderCheck(state="not_captured", history="not_read", allowed_list="not_read")
     status, detections = snapshot.defender_status, snapshot.defender_detections
     history = status.history if status else "not_read"
-    if history == "read" and not (snapshot.system and snapshot.system.elevated):
-        history = "not_admin"
+    elevated = snapshot.system.elevated if snapshot.system else None
+    if history == "read" and not elevated:
+        history = "admin_unknown" if elevated is None else "not_admin"
     removed, superseded = removed_detections(detections)
     updated = status.definitions_updated_at if status else None
     return DefenderCheck(
         state=defender_state(status), history=history, detections=len(detections),
         not_removed=len(detections) - len(removed), superseded=len(superseded),
+        allowed_list=status.allowed_list if status else "not_read",
+        allowed_threats=sum(item.threat_id is not None for item in snapshot.defender_allowed),
+        allowed_levels=[item.threat_level for item in snapshot.defender_allowed if item.threat_level is not None],
         # Rounded up, so 7 days and one hour is more than 7.
         definitions_age_days=-((updated - status.observed_at) // timedelta(days=1)) if updated else None)
 
@@ -932,3 +977,8 @@ def _validate_defender(analysis: AnalysisResult, snapshot: SystemSnapshot) -> No
         found = [ident for finding in analysis.findings if finding.rule_id == rule_id for ident in finding.artifact_ids]
         if len(set(found)) != len(found) or set(found) != (set() if analysis.rule_failed(rule_id) else expected):
             raise ValueError("every Defender detection must be in exactly one finding of the right rule")
+    allowed = {item.artifact_id for item in snapshot.defender_allowed}
+    listed = [finding.artifact_ids for finding in analysis.findings if finding.rule_id == DEFENDER_ALLOWED_RULE]
+    if len(listed) != (1 if allowed and not analysis.rule_failed(DEFENDER_ALLOWED_RULE) else 0) or any(
+            len(found) != len(allowed) or set(found) != allowed for found in listed):
+        raise ValueError("everything that Defender is set to allow must be in one finding")

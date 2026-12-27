@@ -163,6 +163,94 @@
       "title": "CollectorRun",
       "type": "object"
     },
+    "DefenderAllowed": {
+      "additionalProperties": false,
+      "description": "One threat, or every threat of one level, that Defender is set to allow.\n\nDefender keeps this apart from its detections, which can still say that the threat was removed.",
+      "properties": {
+        "artifact_id": {
+          "format": "uuid",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "collector": {
+          "const": "defender",
+          "default": "defender",
+          "title": "Collector",
+          "type": "string"
+        },
+        "kind": {
+          "const": "allowed",
+          "default": "allowed",
+          "title": "Kind",
+          "type": "string"
+        },
+        "threat_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threat Id"
+        },
+        "threat_level": {
+          "anyOf": [
+            {
+              "enum": [
+                "severe",
+                "high",
+                "moderate",
+                "low",
+                "unknown"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threat Level"
+        },
+        "threat_name": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threat Name"
+        },
+        "action_id": {
+          "enum": [
+            6,
+            9,
+            11
+          ],
+          "title": "Action Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "observed_at",
+        "action_id"
+      ],
+      "title": "DefenderAllowed",
+      "type": "object"
+    },
     "DefenderDetection": {
       "additionalProperties": false,
       "description": "One detection from Defender's own records, with its reported codes unchanged.",
@@ -474,12 +562,22 @@
           ],
           "title": "History",
           "type": "string"
+        },
+        "allowed_list": {
+          "enum": [
+            "read",
+            "partly_read",
+            "not_read"
+          ],
+          "title": "Allowed List",
+          "type": "string"
         }
       },
       "required": [
         "artifact_id",
         "observed_at",
-        "history"
+        "history",
+        "allowed_list"
       ],
       "title": "DefenderStatus",
       "type": "object"
@@ -1781,6 +1879,7 @@
           "items": {
             "discriminator": {
               "mapping": {
+                "allowed": "#/$defs/DefenderAllowed",
                 "detection": "#/$defs/DefenderDetection",
                 "status": "#/$defs/DefenderStatus"
               },
@@ -1792,6 +1891,9 @@
               },
               {
                 "$ref": "#/$defs/DefenderDetection"
+              },
+              {
+                "$ref": "#/$defs/DefenderAllowed"
               }
             ]
           },

@@ -14,7 +14,7 @@ from irsnapshot.collectors.windows_queries import DEFENDER_IMPORT
 
 pytestmark = pytest.mark.skipif(sys.platform != 'win32', reason='needs Windows PowerShell')
 
-STATUS, DETECTIONS = WindowsQuery.DEFENDER_STATUS, WindowsQuery.DEFENDER_DETECTIONS
+STATUS, DETECTIONS, ALLOWED = WindowsQuery.DEFENDER_STATUS, WindowsQuery.DEFENDER_DETECTIONS, WindowsQuery.DEFENDER_ALLOWED
 
 
 def literal(value):
@@ -23,10 +23,10 @@ def literal(value):
     return f'${str(value).lower()}' if isinstance(value, bool) else str(value)
 
 
-def ask(monkeypatch, query, *, status='', threats='', detections='', before='', replace=None):
+def ask(monkeypatch, query, *, status='', threats='', detections='', settings='', before='', replace=None):
     """Run a script whose Defender commands are replaced by these PowerShell bodies."""
     functions = ''.join(f'function Get-Mp{name} {{ [CmdletBinding()] param() {body} }}\n' for name, body in (
-        ('ComputerStatus', status), ('Threat', threats), ('ThreatDetection', detections)))
+        ('ComputerStatus', status), ('Threat', threats), ('ThreatDetection', detections), ('Preference', settings)))
     if replace:
         assert windows.SCRIPTS[query].count(replace[0]) == 1
         monkeypatch.setitem(windows.SCRIPTS, query, windows.SCRIPTS[query].replace(*replace))
@@ -185,3 +185,51 @@ def test_unresolved_threats_are_kept_first(monkeypatch):
     assert len(response.items) == 200 and {item.threat_id for item in response.items} == {7, 99}
     messages = [item[2] for item in problems(response)]
     assert messages == ['99801 more detections left out: the limit is 200. Not confirmed as removed among them: 99801.']
+
+
+def settings(ids='$null', actions='$null', **levels):
+    values = {**dict.fromkeys(('Severe', 'High', 'Moderate', 'Low', 'Unknown'), '[byte]0'), **levels}
+    fields = [f'{name}ThreatDefaultAction={value}' for name, value in values.items()]
+    return (f"[pscustomobject]@{{{'; '.join(fields)}; ThreatIDDefaultAction_Ids={ids}; "
+            f"ThreatIDDefaultAction_Actions={actions}; ExclusionPath=@('SECRET')}}")
+
+
+UNCLEAR = 'Actions for threats that could not be understood: '
+
+
+@pytest.mark.parametrize('values,expected,messages', [
+    # Nothing is allowed on a normal PC, however the empty list looks.
+    ({}, [], []), (dict(ids='@()', actions='@()'), [], []),
+    # One, several, and the actions that remove a threat, with the types Defender uses.
+    (dict(ids='[long[]]@(7)', actions='[byte[]]@(6)'), [(7, None, 6)], []),
+    (dict(ids='[long[]]@(2147519003, 2, 3, 4, 5, 6, 7)', actions='[byte[]]@(6, 9, 11, 1, 2, 3, 10)'),
+     [(2147519003, None, 6), (2, None, 9), (3, None, 11)], []),
+    (dict(Severe='[byte]6', Low='[byte]9', Unknown='[byte]11', High='[byte]2'),
+     [(None, 'severe', 6), (None, 'low', 9), (None, 'unknown', 11)], []),
+    # Anything unclear is counted and never taken as the default.
+    (dict(ids='[long[]]@(1, 2)', actions='[byte[]]@(8, 77)', High='$null', Low="'text'"), [], [UNCLEAR + '4.']),
+    (dict(ids="@('text', 7)", actions='@(6, 6)'), [(7, None, 6)], [UNCLEAR + '1.']),
+    (dict(ids='[long[]]@(1, 2)', actions='[byte[]]@(6)', Severe='[byte]6'), [(None, 'severe', 6)],
+     ['The allowed threats could not be read: there is not one action for each threat.']),
+])
+def test_allowed_threats_and_levels(monkeypatch, values, expected, messages):
+    response = ask(monkeypatch, ALLOWED, settings=settings(**values))
+    assert [(item.threat_id, item.threat_level, item.action_id) for item in response.items] == expected
+    assert [item[2] for item in problems(response)] == messages
+    assert all(item[0] == 'defender_settings' for item in problems(response))
+    assert 'SECRET' not in response.model_dump_json()
+
+
+@pytest.mark.parametrize('body', ["throw 'private'", '', settings(
+    Severe='$null', High='$null', Moderate='$null', Low='$null', Unknown='$null')])
+def test_settings_that_cannot_be_read_are_an_issue(monkeypatch, body):
+    response = ask(monkeypatch, ALLOWED, settings=body)
+    assert response.items == [] and [item[0] for item in problems(response)] == ['defender_allowed']
+    assert 'private' not in response.model_dump_json()
+
+
+def test_very_long_allow_list_is_cut_and_counted(monkeypatch):
+    response = ask(monkeypatch, ALLOWED, settings=settings(
+        ids='[long[]](1..20000)', actions='[byte[]](1..20000 | ForEach-Object { 6 })', Severe='[byte]6'))
+    assert len(response.items) == 5000 and response.items[0].threat_level == 'severe'
+    assert [item[2] for item in problems(response)] == ['15001 more allowed threats left out: the limit is 5000.']

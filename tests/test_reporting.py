@@ -6,11 +6,12 @@ from pathlib import Path
 import pytest
 from rich.console import Console
 
+from defender_data import add_defender
 from irsnapshot.models import InvestigationReport, SystemSnapshot
 
 
 def report_for(data):
-    from irsnapshot.models import summarize_files
+    from irsnapshot.models import summarize_defender, summarize_files
     from irsnapshot.analyzers.network import correlate_network
     from irsnapshot.analyzers.process_tree import build_process_tree
     from irsnapshot.correlation.timeline import build_timeline
@@ -18,7 +19,7 @@ def report_for(data):
     snapshot = SystemSnapshot.model_validate(data)
     analysis = AnalysisResult(snapshot_id=snapshot.snapshot_id, ruleset_version='1.0.0', complete=True,
         process_tree=build_process_tree(snapshot.processes), network_links=correlate_network(snapshot),
-        timeline=build_timeline(snapshot), file_check=summarize_files(snapshot),
+        timeline=build_timeline(snapshot), file_check=summarize_files(snapshot), defender_check=summarize_defender(snapshot),
         malware_list=MalwareListCheck(state='not_supplied'))
     return InvestigationReport(snapshot=snapshot, analysis=analysis)
 
@@ -314,6 +315,7 @@ def files_report(data, files, status='ok', issues=()):
     data['schema_version'] = '1.1'
     data['files'] = [{'artifact_id': str(UUID(int=9000 + number)), 'observed_at': end, **item}
                      for number, item in enumerate(files)]
+    data.update(add_defender(data))
     data['collector_runs'].append({
         'collector': 'files', 'status': status, 'started_at': end, 'finished_at': end, 'item_count': len(files),
         'scope': ['fixture'], 'issues': [{'collector': 'files', 'category': 'unavailable', 'message': text,

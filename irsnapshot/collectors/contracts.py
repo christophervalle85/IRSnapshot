@@ -1,7 +1,7 @@
 """Typed internal Windows boundaries; importing these models never touches Windows."""
 from enum import StrEnum
 from typing import Annotated, Literal
-from pydantic import Field, StrictBool, StrictStr
+from pydantic import Field, StrictBool, StrictInt, StrictStr
 from irsnapshot.models import FileReason, Model, NonNegative, PathContext, TaskAction, TaskTrigger, Text, Timestamp
 
 
@@ -52,6 +52,31 @@ class ShortcutRecord(Model):
     arguments: StrictStr | None = None
 
 
+class DefenderReading(Model):
+    running_mode: StrictStr | None = None
+    service_enabled: StrictBool | None = None
+    antivirus_enabled: StrictBool | None = None
+    real_time_enabled: StrictBool | None = None
+    definitions_updated_at: Timestamp | None = None
+
+
+class DetectionRecord(Model):
+    detection_id: StrictStr | None = None
+    threat_id: StrictInt | None = None
+    threat_name: StrictStr | None = None
+    status_id: NonNegative | None = None
+    action_succeeded: StrictBool | None = None
+    additional_actions: NonNegative | None = None
+    is_active: StrictBool | None = None
+    did_execute: StrictBool | None = None
+    process_name: StrictStr | None = None
+    resources: list[StrictStr] = Field(default_factory=list)
+    resources_left_out: NonNegative = 0
+    text_shortened: StrictBool = False
+    detected_at: Timestamp | None = None
+    changed_at: Timestamp | None = None
+
+
 class RunValue(Model):
     location: StrictStr
     entry_name: StrictStr
@@ -79,6 +104,8 @@ class WindowsQuery(StrEnum):
     USERS = 'users'
     TASKS = 'tasks'
     SHORTCUTS = 'shortcuts'
+    DEFENDER_STATUS = 'defender_status'
+    DEFENDER_DETECTIONS = 'defender_detections'
 
 
 class NoInputs(Model):
@@ -110,7 +137,20 @@ class ShortcutsResponse(Model):
     issues: list[AdapterIssue] = Field(default_factory=list)
 
 
-QueryResponse = Annotated[UsersResponse | TasksResponse | ShortcutsResponse, Field(discriminator='kind')]
+class DefenderStatusResponse(Model):
+    kind: Literal['defender_status'] = 'defender_status'
+    items: list[DefenderReading] = Field(default_factory=list)
+    issues: list[AdapterIssue] = Field(default_factory=list)
+
+
+class DefenderDetectionsResponse(Model):
+    kind: Literal['defender_detections'] = 'defender_detections'
+    items: list[DetectionRecord] = Field(default_factory=list)
+    issues: list[AdapterIssue] = Field(default_factory=list)
+
+
+QueryResponse = Annotated[UsersResponse | TasksResponse | ShortcutsResponse | DefenderStatusResponse
+                          | DefenderDetectionsResponse, Field(discriminator='kind')]
 
 
 class RunResponse(Model):

@@ -1,7 +1,7 @@
 """Versioned evidence and analysis contracts; no endpoint access or detection logic."""
 
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from ipaddress import ip_address
 import re
@@ -66,6 +66,7 @@ class CollectorName(StrEnum):
     SERVICES = "services"
     SCHEDULED_TASKS = "scheduled_tasks"
     PERSISTENCE = "persistence"
+    DEFENDER = "defender"
     FILES = "files"
 
 
@@ -286,6 +287,125 @@ class FileArtifact(Artifact):
         return self
 
 
+DEFENDER_MAX_DETECTIONS = 200
+DEFENDER_MAX_RESOURCES = 10
+DEFENDER_MAX_TEXT = 1024
+
+
+def _short_text(value: str) -> str:
+    # Not Field(max_length=...): like min_length, it would also reject lone surrogates.
+    if len(value) > DEFENDER_MAX_TEXT:
+        raise ValueError("Defender text must be shortened")
+    return value
+
+
+DefenderText = Annotated[StrictStr, AfterValidator(_short_text),
+                         WithJsonSchema({"type": "string", "maxLength": DEFENDER_MAX_TEXT})]
+
+
+class DefenderStatus(Artifact):
+    """What Windows and Microsoft Defender Antivirus reported about its own state."""
+    collector: Literal[CollectorName.DEFENDER] = CollectorName.DEFENDER
+    kind: Literal["status"] = "status"
+    service: Literal["running", "stopped", "paused", "start_pending", "stop_pending", "pause_pending",
+                     "continue_pending", "not_installed"] | None = None
+    running_mode: DefenderText | None = None
+    service_enabled: StrictBool | None = None
+    antivirus_enabled: StrictBool | None = None
+    real_time_enabled: StrictBool | None = None
+    definitions_updated_at: Timestamp | None = None
+    history: Literal["read", "partly_read", "not_read"]
+
+    @model_validator(mode="after")
+    def possible_state(self) -> Self:
+        if self.service in ("stopped", "not_installed") and (self.history != "not_read" or any(
+                value is not None for value in (self.running_mode, self.service_enabled, self.antivirus_enabled,
+                                                self.real_time_enabled, self.definitions_updated_at))):
+            raise ValueError("Defender cannot report anything while its service is stopped or missing")
+        if self.definitions_updated_at and self.definitions_updated_at > self.observed_at:
+            raise ValueError("Defender definitions must not be newer than the observation")
+        return self
+
+
+class DefenderDetection(Artifact):
+    """One detection from Defender's own records, with its reported codes unchanged."""
+    collector: Literal[CollectorName.DEFENDER] = CollectorName.DEFENDER
+    kind: Literal["detection"] = "detection"
+    detection_id: DefenderText | None = None
+    threat_id: StrictInt | None = None
+    threat_name: DefenderText | None = None
+    status_id: NonNegative | None = None
+    action_succeeded: StrictBool | None = None
+    additional_actions: NonNegative | None = None
+    is_active: StrictBool | None = None
+    did_execute: StrictBool | None = None
+    process_name: DefenderText | None = None
+    resources: list[DefenderText] = Field(default_factory=list, max_length=DEFENDER_MAX_RESOURCES)
+    resources_left_out: NonNegative = 0
+    text_shortened: StrictBool = False
+    detected_at: Timestamp | None = None
+    changed_at: Timestamp | None = None
+
+    @model_validator(mode="after")
+    def chronological_detection(self) -> Self:
+        if any(time is not None and time > self.observed_at for time in (self.detected_at, self.changed_at)):
+            raise ValueError("Defender detection must not follow observation")
+        return self
+
+
+DefenderArtifact = Annotated[DefenderStatus | DefenderDetection, Field(discriminator="kind")]
+DefenderState = Literal["on", "real_time_off", "passive", "off", "not_installed", "unknown"]
+
+
+def defender_state(status: DefenderStatus | None) -> DefenderState:
+    """Interpret the reported state. Missing or unclear values give unknown, never off or on."""
+    if status is None or status.service is None:
+        return "unknown"
+    if status.service == "not_installed":
+        return "not_installed"
+    if status.service == "stopped":
+        return "off"
+    mode = (status.running_mode or "").strip().lower()
+    if mode in ("passive", "passive mode", "sxs passive mode", "edr block mode"):
+        return "passive"
+    if mode == "not running" or status.service_enabled is False or status.antivirus_enabled is False:
+        return "off"
+    if mode not in ("", "normal") or not status.service_enabled or not status.antivirus_enabled:
+        return "unknown"
+    return "unknown" if status.real_time_enabled is None else "on" if status.real_time_enabled else "real_time_off"
+
+
+# Cleaned, quarantined and removed. Every other code, unknown ones included, is not a removal.
+_REMOVED_STATUS = (2, 3, 4)
+
+
+def _recorded_as_removed(item: DefenderDetection) -> bool:
+    return (item.status_id in _REMOVED_STATUS and item.action_succeeded is True
+            and item.additional_actions == 0 and item.is_active is False)
+
+
+def removed_detections(detections: list[DefenderDetection]) -> tuple[set[UUID], set[UUID]]:
+    """Return the detections that count as removed, and which of them were not when recorded.
+
+    Records of one threat with the same files are judged by their newest status. A record that
+    cannot be compared with certainty is judged alone.
+    """
+    groups: dict[object, list[DefenderDetection]] = {}
+    for item in detections:
+        exact = not (item.text_shortened or item.resources_left_out) and all(
+            text and "\ufffd" not in text for text in item.resources)
+        same_files = frozenset(path_key(text) for text in item.resources)
+        comparable = exact and same_files and item.threat_id is not None
+        groups.setdefault((item.threat_id, same_files) if comparable else item.artifact_id, []).append(item)
+    removed, superseded = set(), set()
+    for items in groups.values():
+        newest = max((item.changed_at for item in items if item.changed_at is not None), default=None)
+        if all(_recorded_as_removed(item) for item in items if item.changed_at in (None, newest)):
+            removed.update(item.artifact_id for item in items)
+            superseded.update(item.artifact_id for item in items if not _recorded_as_removed(item))
+    return removed, superseded
+
+
 class KnownPath(Model):
     kind: Literal["profile", "appdata", "local_appdata", "temp", "startup", "common_startup", "windows"]
     path: Text
@@ -372,7 +492,8 @@ class SystemSnapshot(Model):
     services: list[ServiceArtifact] = Field(default_factory=list)
     scheduled_tasks: list[ScheduledTaskArtifact] = Field(default_factory=list)
     persistence: list[PersistenceArtifact] = Field(default_factory=list)
-    # Schema 1.0 has no file evidence, and its saved form has no such field.
+    # Schema 1.0 has no Defender or file evidence, and its saved form has no such fields.
+    defender: list[DefenderArtifact] | None = Field(default=None, exclude_if=lambda value: value is None)
     files: list[FileArtifact] | None = Field(default=None, exclude_if=lambda value: value is None)
     path_context: PathContext = Field(default_factory=PathContext)
     collector_runs: list[CollectorRun] = Field(default_factory=list)
@@ -381,7 +502,7 @@ class SystemSnapshot(Model):
         """Return evidence records without serializing them to dictionaries."""
         return ([self.system] if self.system else []) + [
             *self.processes, *self.network, *self.users, *self.services,
-            *self.scheduled_tasks, *self.persistence, *(self.files or []),
+            *self.scheduled_tasks, *self.persistence, *(self.defender or []), *(self.files or []),
         ]
 
     @model_validator(mode="after")
@@ -394,21 +515,32 @@ class SystemSnapshot(Model):
             raise ValueError("artifact IDs must be unique across all categories")
         if len({p.pid for p in self.processes}) != len(self.processes):
             raise ValueError("process PIDs must be unique within a snapshot")
-        if (self.schema_version == "1.0") != (self.files is None):
-            raise ValueError("schema 1.1 requires file evidence and schema 1.0 has none")
+        if (self.schema_version == "1.0") != (self.files is None) or (self.files is None) != (self.defender is None):
+            raise ValueError("schema 1.1 requires Defender and file evidence and schema 1.0 has none")
         _validate_coverage(self, artifacts, index)
         _validate_persistence_sources(self.persistence, index)
         if self.files is not None:
             run = next(run for run in self.collector_runs if run.collector == CollectorName.FILES)
             validate_file_records(self.files, run, self.processes, self.persistence)
+        if self.defender is not None:
+            run = next(run for run in self.collector_runs if run.collector == CollectorName.DEFENDER)
+            validate_defender_records(self.defender, run)
         return self
+
+    @property
+    def defender_status(self) -> DefenderStatus | None:
+        return next((item for item in self.defender or [] if isinstance(item, DefenderStatus)), None)
+
+    @property
+    def defender_detections(self) -> list[DefenderDetection]:
+        return [item for item in self.defender or [] if isinstance(item, DefenderDetection)]
 
 
 def _validate_coverage(snapshot: SystemSnapshot, artifacts: list[Artifact], index: dict[UUID, Artifact]) -> None:
     runs = {run.collector: run for run in snapshot.collector_runs}
     expected = set(CollectorName)
     if snapshot.schema_version == "1.0":
-        expected.remove(CollectorName.FILES)
+        expected -= {CollectorName.DEFENDER, CollectorName.FILES}
     if len(runs) != len(snapshot.collector_runs) or set(runs) != expected:
         raise ValueError("exactly one run for each collector of the schema version is required")
     counts = Counter(artifact.collector for artifact in artifacts)
@@ -467,6 +599,23 @@ def validate_file_records(files: list[FileArtifact], run: CollectorRun, processe
     paths = [path_key(item.path) for item in files if item.path is not None]
     if len(set(paths)) != len(paths):
         raise ValueError("file records must not repeat a path")
+
+
+def validate_defender_records(items: list[DefenderStatus | DefenderDetection], run: CollectorRun) -> None:
+    statuses = [item for item in items if isinstance(item, DefenderStatus)]
+    detections = len(items) - len(statuses)
+    if len(statuses) > 1 or detections > DEFENDER_MAX_DETECTIONS:
+        raise ValueError("Defender evidence has one status and a limited number of detections")
+    status = statuses[0] if statuses else None
+    if detections and (status is None or status.history == "not_read"):
+        raise ValueError("Defender detections require a status that says they were read")
+    if run.status == CollectionStatus.OK:
+        state = defender_state(status)
+        off = state in ("off", "not_installed")
+        if status is None or state == "unknown" or status.history != "read" and not (off and status.history == "not_read"):
+            raise ValueError("an ok Defender run requires a known state and its complete records")
+        if state in ("on", "real_time_off") and status.definitions_updated_at is None:
+            raise ValueError("an ok Defender run requires the date of its definitions")
 
 
 class EvidenceItem(Model):
@@ -595,6 +744,18 @@ class FileCheckSummary(Model):
 
 
 MALWARE_LIST_RULE = "IRS-F001"
+DEFENDER_OPEN_RULE = "IRS-D001"
+DEFENDER_REMOVED_RULE = "IRS-D002"
+
+
+class DefenderCheck(Model):
+    """Defender's state and the detections it had on record. not_captured means the snapshot predates it."""
+    state: DefenderState | Literal["not_captured"]
+    history: Literal["read", "partly_read", "not_admin", "not_read"]
+    definitions_age_days: NonNegative | None = None
+    detections: NonNegative = 0
+    not_removed: NonNegative = 0
+    superseded: NonNegative = 0
 
 
 class MalwareListCheck(Model):
@@ -634,11 +795,15 @@ class AnalysisResult(Model):
     issues: list[AnalysisIssue] = Field(default_factory=list)
     file_check: FileCheckSummary | None = Field(default=None, exclude_if=lambda value: value is None)
     malware_list: MalwareListCheck | None = Field(default=None, exclude_if=lambda value: value is None)
+    defender_check: DefenderCheck | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @property
     def missing_malware_finding(self) -> bool:
         """The comparison ran, but the rule that reports matches failed."""
-        return any(issue.rule_id == MALWARE_LIST_RULE for issue in self.issues)
+        return self.rule_failed(MALWARE_LIST_RULE)
+
+    def rule_failed(self, rule_id: str) -> bool:
+        return any(issue.rule_id == rule_id for issue in self.issues)
 
     @model_validator(mode="after")
     def honest_analysis(self) -> Self:
@@ -646,6 +811,8 @@ class AnalysisResult(Model):
             raise ValueError("schema 1.2 requires a file check summary and earlier schemas have none")
         if (self.schema_version == "1.2") != (self.malware_list is not None):
             raise ValueError("schema 1.2 requires a known-malware list result and earlier schemas have none")
+        if (self.schema_version == "1.2") != (self.defender_check is not None):
+            raise ValueError("schema 1.2 requires a Defender summary and earlier schemas have none")
         if self.complete == bool(self.issues):
             raise ValueError("complete analysis must have no issues; incomplete analysis requires an issue")
         finding_ids = {finding.finding_id for finding in self.findings}
@@ -666,6 +833,7 @@ class InvestigationReport(Model):
             raise ValueError("analysis must belong to the supplied snapshot")
         _validate_file_check(self.analysis.file_check, self.snapshot)
         _validate_malware_list(self.analysis, self.snapshot)
+        _validate_defender(self.analysis, self.snapshot)
         artifact_ids = {a.artifact_id for a in self.snapshot.artifacts()}
         process_ids = {p.artifact_id for p in self.snapshot.processes}
         connection_ids = {c.artifact_id for c in self.snapshot.network}
@@ -733,3 +901,34 @@ def _validate_malware_list(analysis: AnalysisResult, snapshot: SystemSnapshot) -
         matched |= found
     if len(matched) != (check.files_matched if check else 0) and not analysis.missing_malware_finding:
         raise ValueError("files that match the list must be the ones in its findings")
+
+
+def summarize_defender(snapshot: SystemSnapshot) -> DefenderCheck:
+    """Count Defender's detections and say how much of its records could be read."""
+    if snapshot.defender is None:
+        return DefenderCheck(state="not_captured", history="not_read")
+    status, detections = snapshot.defender_status, snapshot.defender_detections
+    history = status.history if status else "not_read"
+    if history == "read" and not (snapshot.system and snapshot.system.elevated):
+        history = "not_admin"
+    removed, superseded = removed_detections(detections)
+    updated = status.definitions_updated_at if status else None
+    return DefenderCheck(
+        state=defender_state(status), history=history, detections=len(detections),
+        not_removed=len(detections) - len(removed), superseded=len(superseded),
+        # Rounded up, so 7 days and one hour is more than 7.
+        definitions_age_days=-((updated - status.observed_at) // timedelta(days=1)) if updated else None)
+
+
+def _validate_defender(analysis: AnalysisResult, snapshot: SystemSnapshot) -> None:
+    if analysis.defender_check is None:
+        if snapshot.defender is not None:
+            raise ValueError("a snapshot with Defender evidence requires a Defender summary")
+    elif analysis.defender_check != summarize_defender(snapshot):
+        raise ValueError("Defender summary must match the snapshot")
+    detections = {item.artifact_id for item in snapshot.defender_detections}
+    removed, _ = removed_detections(snapshot.defender_detections)
+    for rule_id, expected in ((DEFENDER_OPEN_RULE, detections - removed), (DEFENDER_REMOVED_RULE, removed)):
+        found = [ident for finding in analysis.findings if finding.rule_id == rule_id for ident in finding.artifact_ids]
+        if len(set(found)) != len(found) or set(found) != (set() if analysis.rule_failed(rule_id) else expected):
+            raise ValueError("every Defender detection must be in exactly one finding of the right rule")

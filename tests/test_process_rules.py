@@ -752,6 +752,14 @@ RULE_GUIDANCE = {
         "Take the PC off the network.",
         "Keep the file and do not open it.",
         "Check where the list came from.")),
+    "IRS-D001": (None, (
+        "Open Windows Security and review Protection history.",
+        "Run a full scan or a Microsoft Defender Offline scan.",
+        "Check whether the listed files still exist. Do not open them.")),
+    "IRS-D002": (None, (
+        "Find out how it arrived, for example a download, an email or a USB drive.",
+        "Check whether the same malware was detected more than once.",
+        "Review the startup entries for anything it left behind.")),
 }
 
 

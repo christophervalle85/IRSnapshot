@@ -10,8 +10,8 @@ from irsnapshot.correlation.relationships import correlate_findings
 from irsnapshot.correlation.timeline import build_timeline
 from irsnapshot.malware_list import MalwareList
 from irsnapshot.models import (
-    MALWARE_LIST_RULE, AnalysisIssue, AnalysisResult, Finding, InvestigationReport, MalwareListCheck,
-    SystemSnapshot, summarize_files,
+    DEFENDER_OPEN_RULE, DEFENDER_REMOVED_RULE, MALWARE_LIST_RULE, AnalysisIssue, AnalysisResult, Finding, InvestigationReport, MalwareListCheck,
+    SystemSnapshot, summarize_defender, summarize_files,
 )
 from irsnapshot.rules import DEFAULT_RULES
 from irsnapshot.rules.base import AnalysisContext, Rule, finding_id
@@ -39,6 +39,8 @@ def analyze_snapshot(snapshot: SystemSnapshot, rules: Sequence[Rule] = DEFAULT_R
         raise ValueError('Duplicate rule IDs are invalid configuration')
     if malware_list is not None and MALWARE_LIST_RULE not in identifiers:
         raise ValueError('A known-malware list needs the rule that reports its matches')
+    if snapshot.defender_detections and not {DEFENDER_OPEN_RULE, DEFENDER_REMOVED_RULE}.issubset(identifiers):
+        raise ValueError('Defender detections need the rules that report them')
     component = 'process tree'
     try:
         tree = build_process_tree(snapshot.processes)
@@ -81,6 +83,7 @@ def analyze_snapshot(snapshot: SystemSnapshot, rules: Sequence[Rule] = DEFAULT_R
             complete=not issues, findings=findings, process_tree=tree, network_links=links,
             finding_context=contexts, timeline=timeline, issues=issues,
             file_check=summarize_files(snapshot), malware_list=malware_check,
+            defender_check=summarize_defender(snapshot),
         )
         return InvestigationReport(snapshot=snapshot, analysis=analysis).analysis
     except Exception as exc:

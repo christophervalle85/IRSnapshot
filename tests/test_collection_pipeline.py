@@ -67,6 +67,12 @@ def _system(context):
                                             scope=["fixture system scope"]))
 
 
+def _defender_off(context):
+    from irsnapshot.models import DefenderStatus
+    return _timed_result(context, CollectorName.DEFENDER, lambda: [DefenderStatus(
+        artifact_id=UUID(int=3), observed_at=context.clock(), service="stopped", history="not_read")])
+
+
 def _install_collectors(monkeypatch, overrides=None):
     import irsnapshot.pipeline as pipeline
     overrides = overrides or {}
@@ -77,6 +83,8 @@ def _install_collectors(monkeypatch, overrides=None):
             behavior = lambda context: _system(context)
         elif name == CollectorName.PERSISTENCE:
             behavior = lambda context, services, tasks: _result(context, CollectorName.PERSISTENCE)
+        elif name == CollectorName.DEFENDER:
+            behavior = lambda context: _defender_off(context)
         elif name == CollectorName.FILES:
             behavior = lambda context, processes, persistence, tasks: _result(context, CollectorName.FILES)
         else:
@@ -102,7 +110,7 @@ def test_every_run_and_system_context_reach_later_collectors(monkeypatch):
 
     assert context.windows.checked
     assert calls == list(CollectorName)
-    assert [run.status for run in snapshot.collector_runs] == [CollectionStatus.OK] * 8
+    assert [run.status for run in snapshot.collector_runs] == [CollectionStatus.OK] * 9
     assert snapshot.system.hostname == "host"
     assert observed == {"path": "C:\\Users\\alice", "sid": "S-1-5-21-1"}
     assert snapshot.path_context.known_paths[0].owner_sid == "S-1-5-21-1"
@@ -268,9 +276,10 @@ def test_keyboard_interrupt_propagates_without_later_sources(monkeypatch):
 
 
 def test_real_collectors_integrate_through_typed_adapter_and_round_trip(tmp_path, monkeypatch):
-    """Catch broken interfaces between the eight real collectors and snapshot model."""
+    """Catch broken interfaces between the nine real collectors and snapshot model."""
     from irsnapshot.analyzers.engine import analyze_snapshot
     from irsnapshot.collectors.contracts import (
+        DefenderDetectionsResponse, DefenderReading, DefenderStatusResponse, DetectionRecord,
         FileReading, RunResponse, RunValue, ShortcutRecord, ShortcutsResponse, StartupFile,
         StartupResponse, SystemReading, TaskRecord, TasksResponse, UserRecord,
         UsersResponse, WindowsQuery,
@@ -313,6 +322,7 @@ def test_real_collectors_integrate_through_typed_adapter_and_round_trip(tmp_path
                                     status="LISTEN", pid=45)]
         def service_iter(self): return iter([Service()])
         def sessions(self): return []
+        def defender_service(self): return "running"
         def read_run_values(self, owner_sid):
             assert owner_sid == "S-1-5-21-1"
             return RunResponse(items=[RunValue(
@@ -333,6 +343,15 @@ def test_real_collectors_integrate_through_typed_adapter_and_round_trip(tmp_path
                 return TasksResponse(items=[TaskRecord(
                     name="ExampleTask", task_path="\\ExampleTask", enabled=True,
                     actions=[TaskAction(kind="exec", executable="C:\\Program Files\\Example\\task.exe")])])
+            if query == WindowsQuery.DEFENDER_STATUS:
+                return DefenderStatusResponse(items=[DefenderReading(
+                    running_mode="Normal", service_enabled=True, antivirus_enabled=True, real_time_enabled=True,
+                    definitions_updated_at=datetime(2026, 9, 17, tzinfo=UTC))])
+            if query == WindowsQuery.DEFENDER_DETECTIONS:
+                return DefenderDetectionsResponse(items=[DetectionRecord(
+                    threat_id=7, threat_name="Made:Up/Example", status_id=3, action_succeeded=True,
+                    additional_actions=0, is_active=False, resources=["file:_C:\\Example\\old.exe"],
+                    detected_at=datetime(2026, 9, 17, 8, tzinfo=UTC), changed_at=datetime(2026, 9, 17, 9, tzinfo=UTC))])
             assert query == WindowsQuery.SHORTCUTS
             assert inputs.paths == ["C:\\Users\\alice\\Startup\\Example.lnk"]
             return ShortcutsResponse(items=[ShortcutRecord(
@@ -345,7 +364,7 @@ def test_real_collectors_integrate_through_typed_adapter_and_round_trip(tmp_path
     snapshot = collect_snapshot(context)
 
     assert all(run.status == CollectionStatus.OK for run in snapshot.collector_runs)
-    assert len(snapshot.collector_runs) == 8
+    assert len(snapshot.collector_runs) == 9
     assert [entry.kind for entry in snapshot.persistence] == [
         "run_key", "startup_folder", "service", "scheduled_task"]
     service_projection = next(item for item in snapshot.persistence if item.kind == "service")
@@ -358,13 +377,15 @@ def test_real_collectors_integrate_through_typed_adapter_and_round_trip(tmp_path
         "C:\\Program Files\\Example\\svc.exe": 1, "C:\\Program Files\\Example\\task.exe": 1,
         "C:\\Users\\alice\\Startup\\Example.lnk": 1}
     assert all(item.state == "read" for item in snapshot.files)
+    assert snapshot.defender_status.history == "read"
+    assert [item.threat_name for item in snapshot.defender_detections] == ["Made:Up/Example"]
     destination = tmp_path / "integrated.snapshot.json"
     write_snapshot(snapshot, destination)
     restored = load_snapshot(destination)
     assert restored.snapshot_id == snapshot.snapshot_id
     assert analyze_snapshot(restored).snapshot_id == snapshot.snapshot_id
 
-    # Exercise the full workflow through the same eight actual collectors.
+    # Exercise the full workflow through the same nine actual collectors.
     import irsnapshot.investigation as investigation
     from irsnapshot.models import InvestigationReport
     workflow_ids = iter(range(100, 140))
@@ -375,7 +396,7 @@ def test_real_collectors_integrate_through_typed_adapter_and_round_trip(tmp_path
     output = tmp_path / 'full-investigation'
     report = investigation.run_investigation(output)
     assert all(run.status == CollectionStatus.OK for run in report.snapshot.collector_runs)
-    assert len(report.snapshot.collector_runs) == 8
+    assert len(report.snapshot.collector_runs) == 9
     assert load_snapshot(output / 'snapshot.json') == report.snapshot
     assert InvestigationReport.model_validate_json((output / 'analysis.json').read_bytes()) == report
     assert 'example-host' in (output / 'report.html').read_text()

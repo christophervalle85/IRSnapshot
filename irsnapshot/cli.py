@@ -120,7 +120,8 @@ def _keep_match(analysis: AnalysisResult | None) -> None:
     """Still tell about malware when the report that would show it was not finished."""
     if analysis is not None and analysis.malware_list is not None and analysis.malware_list.files_matched:
         typer.echo(malware_list_text(analysis), err=True)
-    if analysis is not None and analysis.defender_check is not None and analysis.defender_check.not_removed:
+    check = analysis.defender_check if analysis is not None else None
+    if check is not None and (check.not_removed or check.allowed_threats or check.allowed_levels):
         typer.echo(defender_result_text(analysis), err=True)
 
 

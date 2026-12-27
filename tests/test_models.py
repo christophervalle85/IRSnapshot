@@ -311,7 +311,7 @@ def report_data(snapshot_data):
     return {"snapshot": snapshot_data, "analysis": {
         "snapshot_id": snapshot_data["snapshot_id"], "ruleset_version": "1.0",
         "complete": True, "file_check": {"state": "not_captured"}, "malware_list": {"state": "not_supplied"},
-        "defender_check": {"state": "not_captured", "history": "not_read"},
+        "defender_check": {"state": "not_captured", "history": "not_read", "allowed_list": "not_read"},
         "process_tree": {"nodes": [{
             "process_id": str(UUID(int=2)), "parent_status": "missing"}], "root_ids": [str(UUID(int=2))]}}}
 

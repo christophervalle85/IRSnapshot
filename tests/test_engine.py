@@ -26,7 +26,7 @@ def finding(context, *, rule_id='X001', field='name', value='test'):
 def test_all_defaults_and_benign_result(snapshot_data):
     analyze, _ = api()
     from irsnapshot.rules import DEFAULT_RULES
-    assert [r.rule_id for r in DEFAULT_RULES] == [f'IRS-P{i:03}' for i in range(1, 11)] + ['IRS-R001', 'IRS-R002', 'IRS-R003', 'IRS-F001', 'IRS-D001', 'IRS-D002']
+    assert [r.rule_id for r in DEFAULT_RULES] == [f'IRS-P{i:03}' for i in range(1, 11)] + ['IRS-R001', 'IRS-R002', 'IRS-R003', 'IRS-F001', 'IRS-D001', 'IRS-D002', 'IRS-D003']
     snapshot = SystemSnapshot.model_validate(snapshot_data)
     before = snapshot.model_dump_json()
     result = analyze(snapshot)

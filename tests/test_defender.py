@@ -6,7 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from uuid import UUID
 
-from defender_data import NOTHING, REMOVED_CASES, add_defender, detection
+from defender_data import (ALLOWED_RECORDED, NOT_READ, NOTHING, RECORDED, REMOVED_CASES, add_defender, allowed,
+                           detection)
 import psutil
 from pydantic import ValidationError
 import pytest
@@ -19,7 +20,8 @@ import irsnapshot.pipeline as pipeline
 from irsnapshot.analyzers.engine import analyze_snapshot
 from irsnapshot.collectors import defender
 from irsnapshot.collectors.base import CollectionContext
-from irsnapshot.collectors.contracts import (AdapterIssue, DefenderDetectionsResponse, DefenderReading,
+from irsnapshot.collectors.contracts import (AdapterIssue, AllowedRecord, DefenderAllowedResponse,
+                                             DefenderDetectionsResponse, DefenderReading,
                                              DefenderStatusResponse, DetectionRecord, WindowsQuery)
 from irsnapshot.collectors.windows import WindowsAdapter
 from irsnapshot.collectors.windows_queries import DEFENDER_IMPORT, SCRIPTS
@@ -177,7 +179,7 @@ ON = dict(service='running', running_mode='Normal', service_enabled=True, antivi
     ({'service': 'stopped', **NOTHING}, 'off'), ({'service': 'not_installed', **NOTHING}, 'not_installed'),
 ])
 def test_state_needs_proof(fields, expected):
-    status = DefenderStatus(artifact_id=UUID(int=1), observed_at=NOW, history='not_read', **{**ON, **{
+    status = DefenderStatus(artifact_id=UUID(int=1), observed_at=NOW, **NOT_READ, **{**ON, **{
         key: value for key, value in fields.items() if key != 'definitions_updated_at'}})
     assert defender_state(status) == expected
 
@@ -189,10 +191,10 @@ def test_no_status_is_unknown():
 # Collecting
 
 class Windows:
-    """Answers the two Defender queries and records what was asked."""
+    """Answers the three Defender queries and records what was asked."""
 
-    def __init__(self, service='running', status=None, detections=()):
-        self.service, self.status, self.detections = service, status, detections
+    def __init__(self, service='running', status=None, detections=(), allowed=()):
+        self.service, self.status, self.detections, self.allowed = service, status, detections, allowed
         self.asked = []
 
     def defender_service(self):
@@ -208,8 +210,11 @@ class Windows:
             values = {**ON, 'definitions_updated_at': NOW - timedelta(days=2), **(self.status or {})}
             values.pop('service')
             return DefenderStatusResponse(items=[DefenderReading(**values)])
-        items = [item for item in self.detections if not isinstance(item, AdapterIssue)]
-        issues = [item for item in self.detections if isinstance(item, AdapterIssue)]
+        answer = self.allowed if query == WindowsQuery.DEFENDER_ALLOWED else self.detections
+        items = [item for item in answer if not isinstance(item, AdapterIssue)]
+        issues = [item for item in answer if isinstance(item, AdapterIssue)]
+        if query == WindowsQuery.DEFENDER_ALLOWED:
+            return DefenderAllowedResponse(items=[AllowedRecord(**item) for item in items], issues=issues)
         return DefenderDetectionsResponse(items=[DetectionRecord(**item) for item in items], issues=issues)
 
 
@@ -272,7 +277,7 @@ def test_defender_is_not_asked_when_it_cannot_answer():
         assert windows.asked == []
     windows = Windows()
     collect(windows)
-    assert windows.asked == [('defender_status', 30), ('defender_detections', 120)]
+    assert windows.asked == [('defender_status', 30), ('defender_detections', 120), ('defender_allowed', 30)]
 
 
 def test_bad_values_are_dropped_and_counted_once_per_kind():
@@ -312,7 +317,7 @@ def test_only_a_missing_service_is_not_installed():
 
 
 def test_scripts_only_read():
-    for query in (WindowsQuery.DEFENDER_STATUS, WindowsQuery.DEFENDER_DETECTIONS):
+    for query in (WindowsQuery.DEFENDER_STATUS, WindowsQuery.DEFENDER_DETECTIONS, WindowsQuery.DEFENDER_ALLOWED):
         script = SCRIPTS[query]
         assert script.count(DEFENDER_IMPORT) == 1 and 'DomainUser' not in script
         used = {word.split('-')[0] for word in script.replace('(', ' ').split() if '-Mp' in word}
@@ -342,7 +347,8 @@ def test_too_large_snapshot_keeps_every_detection_without_its_files(monkeypatch,
     write_snapshot(kept, tmp_path / 'snapshot.json', overwrite=True)
     run = next(run for run in kept.collector_runs if run.collector == CollectorName.DEFENDER)
     assert (kept.defender, run.status) == ([], CollectionStatus.FAILED)
-    assert run.issues[-1].message.endswith('Detections: 2. Not confirmed as removed: 1.')
+    assert run.issues[-1].message.endswith(
+        'Detections: 2. Not confirmed as removed: 1. Allowed threats and levels: 0.')
 
 
 def test_defender_is_read_just_before_the_files():
@@ -352,16 +358,16 @@ def test_defender_is_read_just_before_the_files():
 # Hand-edited files
 
 @pytest.mark.parametrize('change', [
-    dict(detections=[detection()], history='not_read'), dict(detections=[detection()], service='stopped', **NOTHING),
-    dict(detections=[detection()], status=False), dict(service='stopped', history='not_read'),
+    dict(records=[detection()], history='not_read'), dict(records=[detection()], service='stopped', **NOTHING),
+    dict(records=[detection()], status=False), dict(service='stopped', history='not_read'),
     dict(service='not_installed', history='not_read', running_mode='Normal'), dict(history='not_read'),
     dict(running_mode='New'), dict(status=False), dict(definitions_updated_at=None),
     dict(definitions_updated_at='2026-09-18T00:00:00Z'), dict(history='partly_read'), dict(running_mode='x' * 1025),
-    dict(detections=[detection(changed_at='2026-09-18T00:00:00Z')]), dict(detections=[detection(resources=['x'] * 11)]),
-    dict(detections=[detection(resources=['x' * 1025])]), dict(detections=[detection(status_id=-1)]),
-    dict(detections=[detection(is_active='no')]),
-    dict(detections=[detection(number) for number in range(1, 202)]),
-    dict(detections=[dict(kind='status', artifact_id=str(UUID(int=8999)), history='read')]),
+    dict(records=[detection(changed_at='2026-09-18T00:00:00Z')]), dict(records=[detection(resources=['x'] * 11)]),
+    dict(records=[detection(resources=['x' * 1025])]), dict(records=[detection(status_id=-1)]),
+    dict(records=[detection(is_active='no')]),
+    dict(records=[detection(number) for number in range(1, 202)]),
+    dict(records=[dict(kind='status', artifact_id=str(UUID(int=8999)), history='read')]),
 ])
 def test_snapshot_rejects_impossible_defender_evidence(data, change):
     SystemSnapshot.model_validate(add_defender(data, [detection(number) for number in range(1, 201)]))
@@ -398,6 +404,8 @@ def test_report_must_place_every_detection_in_the_right_finding(data):
 
 # Wording and outcome
 
+NOT_ADMIN = (' No detections on record. IRSnapshot was not run as administrator, so run it as administrator '
+             'to be sure.')
 NOT_SAFE = ' No detections on record. That does not mean the PC is safe.'
 
 
@@ -406,15 +414,15 @@ NOT_SAFE = ' No detections on record. That does not mean the PC is safe.'
     ({'real_time_enabled': False}, 'on, but real-time protection is off.' + NOT_SAFE, False),
     ({'running_mode': 'Passive Mode'}, 'running only as a backup to another antivirus (passive mode). '
      'Check the records of that antivirus too.' + NOT_SAFE, False),
-    ({'service': 'stopped', 'history': 'not_read', **NOTHING}, 'turned off. Check if another antivirus protects this PC. '
-     'Malware can also turn Defender off. Its earlier detections were not read.', False),
-    ({'service': 'not_installed', 'history': 'not_read', **NOTHING}, 'not found, which is unusual on Windows 10 and 11. '
+    ({'service': 'stopped', **NOT_READ, **NOTHING}, 'turned off. Check if another antivirus protects this PC. '
+     'Malware can also turn Defender off. Its earlier detections and the threats it is set to allow were not read.', False),
+    ({'service': 'not_installed', **NOT_READ, **NOTHING}, 'not found, which is unusual on Windows 10 and 11. '
      'Check which antivirus protects this PC.', False),
-    ({'elevated': False}, 'on. No detections could be seen without administrator rights.', False),
-    ({'elevated': None}, 'on. No detections could be seen without administrator rights.', False),
-    ({'elevated': False, 'detections': [detection()]}, 'on. 1 detection on record, 0 not confirmed as removed. '
-     'There may be more: IRSnapshot was not run as administrator.', False),
-    ({'detections': [detection(1, **OPEN), detection(2, threat_id=8)]},
+    ({'elevated': False}, 'on.' + NOT_ADMIN, False), ({'elevated': None}, 'on.' + NOT_ADMIN.replace(
+        'IRSnapshot was not run', 'It is not known if IRSnapshot was run'), False),
+    ({'elevated': False, 'records': [detection()]}, 'on. 1 detection on record, 0 not confirmed as removed. '
+     'IRSnapshot was not run as administrator, so run it as administrator to be sure that none are missing.', False),
+    ({'records': [detection(1, **OPEN), detection(2, threat_id=8)]},
      'on. 2 detections on record, 1 not confirmed as removed.', True),
     ({'definitions_updated_at': '2026-09-10T14:05:10Z'}, 'on.' + NOT_SAFE, True),
     ({'definitions_updated_at': '2026-09-10T14:05:09Z'},
@@ -432,10 +440,13 @@ def test_line_and_outcome_for_each_state(data, tmp_path, options, text, complete
 
 
 @pytest.mark.parametrize('options,text', [
-    (dict(run_status='failed', status=False), 'its state could not be read. Its earlier detections were not read.'),
+    (dict(run_status='failed', status=False),
+     'its state could not be read. Its earlier detections and the threats it is set to allow were not read.'),
+    (dict(allowed_list='not_read'), 'on.' + NOT_SAFE + ' The threats it is set to allow were not read.'),
+    (dict(allowed_list='partly_read'), 'on.' + NOT_SAFE + ' Some of the threats it is set to allow could not be read.'),
     (dict(history='not_read'), 'on. Its earlier detections were not read.'),
     (dict(history='partly_read'), 'on. No detection could be read, but some records are missing.'),
-    (dict(history='partly_read', detections=[detection()]),
+    (dict(history='partly_read', records=[detection()]),
      'on. 1 detection on record, 0 not confirmed as removed. Some records are missing.'),
 ])
 def test_incomplete_records_are_partial(data, options, text):
@@ -448,9 +459,9 @@ def test_no_line_claims_the_pc_is_clean():
     from typing import get_args
     from irsnapshot.models import DefenderState
     for state in get_args(DefenderState):
-        for history in ('read', 'partly_read', 'not_admin', 'not_read'):
+        for history in ('read', 'partly_read', 'not_admin', 'admin_unknown', 'not_read'):
             for count in (0, 1):
-                text = defender_text(DefenderCheck(state=state, history=history, detections=count)).lower()
+                text = defender_text(DefenderCheck(state=state, history=history, detections=count, allowed_list='read')).lower()
                 assert 'clean' not in text and 'protected' not in text
                 assert 'safe' not in text or 'does not mean the pc is safe' in text
 
@@ -508,7 +519,7 @@ def test_html_links_the_section_to_its_findings(data):
 
 
 @pytest.mark.parametrize('options,judged', [
-    ({}, True), ({'elevated': False}, False), ({'service': 'stopped', 'history': 'not_read', **NOTHING}, False),
+    ({}, True), ({'elevated': False}, False), ({'service': 'stopped', **NOT_READ, **NOTHING}, False),
     ({'history': 'not_read', 'run_status': 'partial', 'issues': ['x']}, False)])
 def test_html_says_no_findings_only_for_complete_records(data, options, judged):
     page = render_html(report_for(add_defender(data, **options)))
@@ -521,23 +532,26 @@ def test_html_of_an_old_snapshot_says_it_predates_the_check(snapshot_data):
     assert 'made before Defender checks existed' in section and 'No Defender findings' not in section
 
 
-@pytest.mark.parametrize('rule_id', ['IRS-D001', 'IRS-D002'])
+@pytest.mark.parametrize('rule_id', ['IRS-D001', 'IRS-D002', 'IRS-D003'])
 def test_detections_stay_visible_when_a_rule_fails(data, monkeypatch, rule_id):
     def broken(context):
         raise RuntimeError('private')
     from dataclasses import replace
     rules = [replace(rule, evaluator=broken) if rule.rule_id == rule_id else rule for rule in DEFAULT_RULES]
-    snapshot = SystemSnapshot.model_validate(add_defender(data, [detection(1), detection(2, resources=['other'], **OPEN)]))
+    snapshot = SystemSnapshot.model_validate(add_defender(
+        data, [detection(1), detection(2, resources=['other'], **OPEN), allowed()]))
     report = InvestigationReport(snapshot=snapshot, analysis=analyze_snapshot(snapshot, rules))
     assert rule_id not in findings(report) and report_outcome(report) == 'partial'
     assert 'No Defender findings.' not in render_html(report)
     for output in (flat(console_text(report)), render_html(report)):
-        assert '2 detections on record, 1 not confirmed as removed. Not every finding could be created.' in output
+        assert ('2 detections on record, 1 not confirmed as removed. Defender is set to allow 1 threat. '
+                'Not every finding could be created.') in output
 
 
-def test_detections_need_the_rules_that_report_them(data):
-    snapshot = SystemSnapshot.model_validate(add_defender(data, [detection()]))
-    for missing in ('IRS-D001', 'IRS-D002'):
+@pytest.mark.parametrize('item', [detection(), allowed()])
+def test_defender_records_need_the_rules_that_report_them(data, item):
+    snapshot = SystemSnapshot.model_validate(add_defender(data, [item]))
+    for missing in ('IRS-D001', 'IRS-D002', 'IRS-D003'):
         with pytest.raises(ValueError, match='need the rules'):
             analyze_snapshot(snapshot, [rule for rule in DEFAULT_RULES if rule.rule_id != missing])
 
@@ -572,5 +586,178 @@ def test_json_report_holds_state_and_complete_records(data, tmp_path):
     assert runner.invoke(cli.app, ['analyze', str(tmp_path / 'in.json'), '--output', str(tmp_path / 'out.json')]).exit_code == 0
     saved = json.loads((tmp_path / 'out.json').read_text())
     assert saved['analysis']['defender_check'] == dict(
-        state='on', history='read', definitions_age_days=1, detections=1, not_removed=1, superseded=0)
+        state='on', history='read', definitions_age_days=1, detections=1, not_removed=1, superseded=0,
+        allowed_list='read', allowed_threats=0, allowed_levels=[])
     assert saved['snapshot']['defender'][1]['resources'] == detection()['resources']
+
+
+# Threats that Defender is set to allow
+
+def test_an_allowed_threat_is_reported_although_its_detections_say_removed(data):
+    """The case seen on a real PC: both records say removed, while the allowed file was still there."""
+    items = [detection(number, **fields) for number, fields in enumerate(RECORDED, 1)]
+    before = report_for(add_defender(data, items))
+    assert list(findings(before)) == ['IRS-D002']
+    report = report_for(add_defender(data, items + [allowed(n, **fields) for n, fields in enumerate(ALLOWED_RECORDED, 1)]))
+    found = [item for item in report.analysis.findings if item.rule_id == 'IRS-D003']
+    assert len(found) == 1 and (found[0].severity, found[0].mitre_technique) == (Severity.HIGH, None)
+    assert [ident.int for ident in found[0].artifact_ids] == [8501, 8502]
+    assert found[0].description == (
+        'Defender is set to allow 2 threats. It does not remove what it is set to allow, and there may be no new '
+        'detection. This setting does not show whether the malware is on this PC.')
+    removed = [item.description for item in report.analysis.findings if item.rule_id == 'IRS-D002']
+    assert len(removed) == 2 and all(text.endswith('see IRS-D003.') for text in removed)
+    assert 'Defender is set to allow 2 threats.' in defender_text(report.analysis.defender_check)
+    for output in (console_text(report), render_html(report)):
+        assert 'Tool:Win32/EICAR_Test_File' in output and 'Virus:DOS/EICAR_Test_File' in output
+
+
+def test_only_the_detections_of_an_allowed_threat_say_so(data):
+    report = report_for(add_defender(data, [
+        detection(1), detection(2, threat_id=8, threat_name='Other'), detection(3, threat_id=9, threat_name='Third', **OPEN),
+        detection(4, threat_id=None, threat_name='No ID'), allowed(1), allowed(2, threat_id=9)]))
+    said = {item.artifact_ids[0].int - 8000: 'see IRS-D003' in item.description
+            for item in report.analysis.findings if item.rule_id != 'IRS-D003'}
+    assert said == {1: True, 2: False, 3: True, 4: False}
+
+
+@pytest.mark.parametrize('items,options,text', [
+    ([allowed(threat_level='low')], {}, ' Defender is also set to allow every threat of some levels, see IRS-D003.'),
+    *[(items, dict(allowed_list=read, run_status='partial', issues=['x']),
+       ' It is not known if Defender is set to allow this malware, because that list was not read completely.')
+      for items, read in (([], 'not_read'), ([allowed(threat_id=99)], 'partly_read'))],
+    ([allowed(threat_id=99)], {}, ' before.'),
+])
+def test_a_removal_does_not_sound_final_when_the_threat_may_be_allowed(data, items, options, text):
+    report = report_for(add_defender(data, [detection(), *items], **options))
+    assert findings(report)['IRS-D002'].description.endswith(text)
+
+
+@pytest.mark.parametrize('items,text', [
+    ([allowed()], '1 threat'), ([allowed(1), allowed(2, threat_id=8, action_id=9), allowed(3, threat_id=9, action_id=11)], '3 threats'),
+    ([allowed(1, threat_level='severe')], 'every threat of level severe'),
+    ([allowed(1), allowed(2, threat_level='severe'), allowed(3, threat_level='high'), allowed(4, threat_level='low')],
+     '1 threat and every threat of level severe, high and low'),
+])
+def test_allowed_threats_and_levels_in_words(data, items, text):
+    report = report_for(add_defender(data, items))
+    assert f'Defender is set to allow {text}.' in findings(report)['IRS-D003'].description
+    line = defender_text(report.analysis.defender_check)
+    assert line == f'Microsoft Defender: on.{NOT_SAFE} Defender is set to allow {text}.'
+
+
+def test_allowed_threats_in_the_reports(data):
+    names = [allowed(1, threat_level='severe', action_id=9), allowed(2, threat_id=5, threat_name=None),
+             allowed(3, threat_id=6, threat_name='N' * 300), *[allowed(n, threat_id=n, threat_name=f'Name-{n}') for n in range(10, 15)]]
+    report = report_for(add_defender(data, names))
+    text, page = flat(console_text(report, width=2000)), render_html(report)
+    assert 'Every threat of level severe Defender is set to: take no action' in text
+    assert 'Name not available (threat ID 5) Defender is set to: allow; threat ID: 5' in text
+    assert 'N' * 200 + '... (cut here)' in text and 'N' * 201 not in text
+    assert 'Name-11' in text and 'Name-12' not in text and 'and 3 more in the JSON and HTML reports' in text
+    assert 'action_id =' not in text and 'Evidence · action_id' not in page
+    assert '<dt>Action</dt><dd>Take no action</dd>' in page and '<summary>3 more</summary>' in page
+    section = page.split('<section id="defender">', 1)[1].split('</section>', 1)[0]
+    ident = findings(report)['IRS-D003'].finding_id
+    assert f'href="#finding-{ident}"' in section and '<code>Every threat of level severe</code> and 7 more' in section
+
+
+@pytest.mark.parametrize('payload', [
+    'x\nIRS-D002 [low] forged', '[red]x[/red]', '\u202egnp.exe', '<script>alert(1)</script>', '\x1b[2J'])
+def test_names_of_allowed_threats_stay_inert(data, payload):
+    report = report_for(add_defender(data, [allowed(threat_name=payload)]))
+    text, page = console_text(report), render_html(report)
+    assert not any(line.startswith('IRS-D002') for line in text.splitlines())
+    assert not any(char in output for output in (text, page) for char in '\u202e\x1b')
+    assert '<script>' not in page and payload not in findings(report)['IRS-D003'].description
+
+
+@pytest.mark.parametrize('windows,allowed_list,run_status,kept', [
+    (Windows(), 'read', 'ok', 0),
+    (Windows(allowed=[dict(threat_id=7, action_id=6), dict(threat_level='high', action_id=9),
+                      dict(threat_id=8, action_id=11)]), 'read', 'ok', 3),
+    (Windows('stopped'), 'not_read', 'ok', 0),
+    (Windows(status={'antivirus_enabled': False}, allowed=[problem('defender_allowed')]), 'not_read', 'ok', 0),
+    (Windows(status={'antivirus_enabled': False}, allowed=[problem('defender_settings')]), 'partly_read', 'partial', 0),
+    (Windows(allowed=[problem('defender_allowed')]), 'not_read', 'partial', 0),
+    (Windows(allowed=[problem('defender_settings')]), 'partly_read', 'partial', 0),
+    (Windows(allowed=[dict(threat_id=7, action_id=6), problem('defender_allowed')]), 'partly_read', 'partial', 1),
+    *[(Windows(allowed=[bad]), 'partly_read', 'partial', 0) for bad in (
+        dict(threat_id=7, action_id=2), dict(threat_id=7), dict(action_id=6), dict(threat_level='other', action_id=6),
+        dict(threat_id=7, threat_level='high', action_id=6))],
+])
+def test_collected_allow_list_and_coverage(windows, allowed_list, run_status, kept):
+    status, items, run = collect(windows)
+    assert (status.allowed_list, run.status, len(items)) == (allowed_list, run_status, kept)
+    assert status.history == ('read' if windows.service == 'running' else 'not_read')
+
+
+def test_levels_and_detected_threats_come_first_when_too_many_are_allowed():
+    many = [dict(threat_id=n, action_id=6) for n in range(1000, 1201)]
+    status, items, run = collect(Windows(detections=[record()], allowed=[
+        *many, dict(threat_id=7, action_id=6), dict(threat_level='low', action_id=6)]))
+    kept = [item for item in items if item.kind == 'allowed']
+    assert (len(kept), status.allowed_list) == (200, 'partly_read')
+    assert [(item.threat_level, item.threat_id, item.threat_name) for item in kept[:3]] == [
+        ('low', None, None), (None, 7, 'Made:Up/Example'), (None, 1000, None)]
+    assert run.issues[0].message == 'Allowed threats left out because the limit is 200: 3.'
+
+
+@pytest.mark.parametrize('change', [
+    dict(allowed_list='not_read'), dict(status=False), dict(records=[allowed(action_id=2)]),
+    dict(records=[allowed(threat_id=None)]), dict(records=[allowed(threat_level='high', threat_id=7)]),
+    dict(records=[allowed(threat_level='high', threat_name='x')]), dict(records=[allowed(threat_level='other')]),
+    dict(records=[allowed(threat_name='x' * 1025)]), dict(records=[allowed(n, threat_id=n) for n in range(1, 202)]),
+    dict(service='stopped', history='not_read', **NOTHING)])
+def test_snapshot_rejects_impossible_allowed_threats(data, change):
+    SystemSnapshot.model_validate(add_defender(data, [allowed(n, threat_id=n) for n in range(1, 201)]))
+    with pytest.raises(ValidationError):
+        SystemSnapshot.model_validate(add_defender(data, **{'records': [allowed()], **change}))
+
+
+def test_an_ok_run_needs_the_allow_list(data):
+    with pytest.raises(ValidationError):
+        SystemSnapshot.model_validate(add_defender(data, allowed_list='not_read'))
+
+
+def test_report_must_list_every_allowed_threat_in_one_finding(data):
+    report = report_for(add_defender(data, [allowed(1), allowed(2, threat_level='low')])).model_dump(mode='json')
+    analysis, finding = report['analysis'], report['analysis']['findings'][0]
+    first, second = finding['artifact_ids']
+    evidence = finding['evidence']
+    changes = [{'findings': found, 'finding_context': []} for found in (
+        [], [finding, {**finding, 'finding_id': str(UUID(int=5))}],
+        [{**finding, 'artifact_ids': [first], 'evidence': evidence[:1]}], [{**finding, 'rule_id': 'IRS-X'}])]
+    changes += [{'defender_check': {**analysis['defender_check'], **value}} for value in (
+        {'allowed_threats': 0}, {'allowed_levels': []}, {'allowed_list': 'partly_read'})]
+    for change in changes:
+        with pytest.raises(ValidationError):
+            InvestigationReport.model_validate({**report, 'analysis': {**analysis, **change}})
+
+
+def test_allowed_threats_survive_the_size_limit(monkeypatch, data):
+    from irsnapshot import storage
+    snapshot = SystemSnapshot.model_validate(add_defender(
+        data, [detection(1, resources=['x' * 1000] * 10), allowed(1), allowed(2, threat_level='low')]))
+    monkeypatch.setattr(storage, 'MAX_SNAPSHOT_BYTES', len(storage.snapshot_payload(snapshot)) - 5000)
+    kept = pipeline._small_enough_to_save(snapshot)
+    assert kept.defender_allowed == snapshot.defender_allowed and kept.defender_detections[0].resources == []
+    monkeypatch.setattr(storage, 'MAX_SNAPSHOT_BYTES', len(storage.snapshot_payload(kept)) - 1)
+    kept = pipeline._small_enough_to_save(snapshot)
+    run = next(run for run in kept.collector_runs if run.collector == CollectorName.DEFENDER)
+    assert kept.defender == [] and run.issues[-1].message.endswith('Allowed threats and levels: 2.')
+
+
+@pytest.mark.parametrize('item', [allowed(), allowed(threat_level='low')])
+def test_an_allowed_threat_is_still_reported_when_the_report_cannot_be_saved(data, tmp_path, monkeypatch, item):
+    def fail(*args, **options):
+        raise OSError('private')
+    monkeypatch.setattr(cli, 'write_html_report', fail)
+    write_snapshot(SystemSnapshot.model_validate(add_defender(data, [item])), tmp_path / 'in.json')
+    result = runner.invoke(cli.app, ['report', str(tmp_path / 'in.json'), '--output', str(tmp_path / 'out.html')])
+    assert result.exit_code == 1 and 'Defender is set to allow' in result.stderr
+
+
+def test_html_says_no_findings_only_when_the_allow_list_was_read(data):
+    page = render_html(report_for(add_defender(data, allowed_list='partly_read', run_status='partial', issues=['x'])))
+    assert 'No Defender findings.' not in page and 'No findings could be made from these records.' in page

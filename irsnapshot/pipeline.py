@@ -13,7 +13,7 @@ from irsnapshot.collectors import (defender, files, network, persistence, proces
 from irsnapshot.collectors.base import CollectionContext, SystemInventory
 from irsnapshot.models import (LONE_SURROGATE, CollectionIssue, CollectionStatus,
                                CollectorName, CollectorResult, CollectorRun,
-                               DefenderArtifact, DefenderStatus, FileArtifact, Model, NetworkConnection, PersistenceArtifact,
+                               DefenderArtifact, DefenderDetection, FileArtifact, Model, NetworkConnection, PersistenceArtifact,
                                ProcessArtifact, ScheduledTaskArtifact,
                                ServiceArtifact, SystemSnapshot,
                                UserArtifact, summarize_defender, validate_defender_records,
@@ -187,7 +187,7 @@ def _small_enough_to_save(snapshot: SystemSnapshot) -> SystemSnapshot:
                              "File results were left out because the snapshot would be too large to save.")
     if snapshot.defender_detections and not _fits(snapshot):
         # Each detection keeps its name, status and times. Without its files it is judged on its own.
-        items = [item if isinstance(item, DefenderStatus) else item.model_copy(update={
+        items = [item if not isinstance(item, DefenderDetection) else item.model_copy(update={
             "resources": [], "resources_left_out": item.resources_left_out + len(item.resources),
             "process_name": None, "text_shortened": True}) for item in snapshot.defender]
         snapshot = _replaced(snapshot, CollectorName.DEFENDER, items, CollectionStatus.PARTIAL,
@@ -197,7 +197,8 @@ def _small_enough_to_save(snapshot: SystemSnapshot) -> SystemSnapshot:
             check = summarize_defender(snapshot)
             snapshot = _replaced(snapshot, CollectorName.DEFENDER, [], CollectionStatus.FAILED,
                                  "Defender results were left out because the snapshot would be too large to save. "
-                                 f"Detections: {check.detections}. Not confirmed as removed: {check.not_removed}.")
+                                 f"Detections: {check.detections}. Not confirmed as removed: {check.not_removed}. "
+                                 f"Allowed threats and levels: {check.allowed_threats + len(check.allowed_levels)}.")
     return snapshot
 
 

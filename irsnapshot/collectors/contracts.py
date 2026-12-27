@@ -77,6 +77,12 @@ class DetectionRecord(Model):
     changed_at: Timestamp | None = None
 
 
+class AllowedRecord(Model):
+    threat_id: StrictInt | None = None
+    threat_level: StrictStr | None = None
+    action_id: NonNegative | None = None
+
+
 class RunValue(Model):
     location: StrictStr
     entry_name: StrictStr
@@ -106,6 +112,7 @@ class WindowsQuery(StrEnum):
     SHORTCUTS = 'shortcuts'
     DEFENDER_STATUS = 'defender_status'
     DEFENDER_DETECTIONS = 'defender_detections'
+    DEFENDER_ALLOWED = 'defender_allowed'
 
 
 class NoInputs(Model):
@@ -149,8 +156,14 @@ class DefenderDetectionsResponse(Model):
     issues: list[AdapterIssue] = Field(default_factory=list)
 
 
+class DefenderAllowedResponse(Model):
+    kind: Literal['defender_allowed'] = 'defender_allowed'
+    items: list[AllowedRecord] = Field(default_factory=list)
+    issues: list[AdapterIssue] = Field(default_factory=list)
+
+
 QueryResponse = Annotated[UsersResponse | TasksResponse | ShortcutsResponse | DefenderStatusResponse
-                          | DefenderDetectionsResponse, Field(discriminator='kind')]
+                          | DefenderDetectionsResponse | DefenderAllowedResponse, Field(discriminator='kind')]
 
 
 class RunResponse(Model):

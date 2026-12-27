@@ -217,8 +217,41 @@ if ($count.times) { Say "Detection times that could not be read: $($count.times)
 if ($count.names -and $threatsRead) { Say "Detections without a name and state in the list of threats: $($count.names)." }
 @{kind='defender_detections'; items=@($items.ToArray()); issues=@($issues.ToArray())} | ConvertTo-Json -Depth 12 -Compress
 '''.replace('IMPORT', DEFENDER_IMPORT)
+_DEFENDER_ALLOWED = _DEFENDER + r'''
+function Say([string]$message, [string]$category = 'unavailable') { $issues.Add(@{category=$category; message=$message; target='defender_settings'}) }
+$count = @{unclear=0; left=0}
+function Check($action, $id, $level) {
+    try {
+        if ($null -eq $action) { throw 'No action was returned' }
+        $code = [long]$action
+        if ($null -ne $id) { $id = [long]$id }
+    } catch { $count.unclear++; return }
+    # Microsoft documents 6, 9 and 11 as actions that do not remove a threat. The default (0) and the ones that
+    # stop it (1, 2, 3 and 10) are not kept.
+    if (0, 1, 2, 3, 10 -contains $code) { return }
+    if (6, 9, 11 -notcontains $code) { $count.unclear++; return }
+    if ($items.Count -ge 5000) { $count.left++; return }
+    $items.Add(@{threat_id=$id; threat_level=$level; action_id=$code})
+}
+try {
+    IMPORT
+    $settings = Defender\Get-MpPreference -ErrorAction Stop
+    $levels = 'severe', 'high', 'moderate', 'low', 'unknown'
+    # Without any value these are not settings, for example when Defender is off.
+    if (-not @($levels | Where-Object { $null -ne $settings.($_ + 'ThreatDefaultAction') }).Count) { throw 'No settings were returned' }
+    foreach ($level in $levels) { Check $settings.($level + 'ThreatDefaultAction') $null $level }
+    $ids = @($settings.ThreatIDDefaultAction_Ids | Where-Object { $null -ne $_ })
+    $actions = @($settings.ThreatIDDefaultAction_Actions | Where-Object { $null -ne $_ })
+    if ($ids.Count -ne $actions.Count) { Say 'The allowed threats could not be read: there is not one action for each threat.' 'invalid_data' }
+    else { for ($index = 0; $index -lt $ids.Count; $index++) { Check $actions[$index] $ids[$index] $null } }
+} catch { Issue $_ 'defender_allowed' '' }
+if ($count.left) { Say "$($count.left) more allowed threats left out: the limit is 5000." }
+if ($count.unclear) { Say "Actions for threats that could not be understood: $($count.unclear)." 'invalid_data' }
+@{kind='defender_allowed'; items=@($items.ToArray()); issues=@($issues.ToArray())} | ConvertTo-Json -Depth 12 -Compress
+'''.replace('IMPORT', DEFENDER_IMPORT)
 
 SCRIPTS = {WindowsQuery.USERS: _PREFIX + _USERS, WindowsQuery.TASKS: _PREFIX + _TASKS,
            WindowsQuery.SHORTCUTS: _PREFIX + _SHORTCUTS,
            WindowsQuery.DEFENDER_STATUS: _PREFIX + _DEFENDER_STATUS,
-           WindowsQuery.DEFENDER_DETECTIONS: _PREFIX + _DEFENDER_DETECTIONS}
+           WindowsQuery.DEFENDER_DETECTIONS: _PREFIX + _DEFENDER_DETECTIONS,
+           WindowsQuery.DEFENDER_ALLOWED: _PREFIX + _DEFENDER_ALLOWED}

@@ -1,4 +1,4 @@
-"""Microsoft Defender Antivirus: its state and the detections already in its records.
+"""Microsoft Defender Antivirus: its state, the detections in its records and the threats it is set to allow.
 
 Only reads. It runs before any program file is opened, because opening one can make
 Defender react and add new records.
@@ -7,15 +7,15 @@ from pydantic import ValidationError
 
 from irsnapshot.collectors.base import CollectionContext, RunBuilder, classify_exception, reported_time
 from irsnapshot.collectors.contracts import DefenderReading, WindowsQuery
-from irsnapshot.models import (DEFENDER_MAX_DETECTIONS, CollectorName, DefenderDetection, DefenderStatus,
-                               defender_state)
+from irsnapshot.models import (DEFENDER_MAX_ALLOWED, DEFENDER_MAX_DETECTIONS, CollectorName, DefenderAllowed,
+                               DefenderDetection, DefenderStatus, defender_state)
 
-SCOPE = ['state of Microsoft Defender Antivirus and the detections in its records; '
-         'not its settings, its exclusions or other antivirus software']
+SCOPE = ['state of Microsoft Defender Antivirus, the detections in its records and the threats it is set to allow; '
+         'not its other settings, its exclusions or other antivirus software']
 
 
 def collect(context: CollectionContext):
-    run = RunBuilder[DefenderStatus | DefenderDetection](context, CollectorName.DEFENDER, SCOPE)
+    run = RunBuilder[DefenderStatus | DefenderDetection | DefenderAllowed](context, CollectorName.DEFENDER, SCOPE)
     service = None
     try:
         service = context.windows.defender_service()
@@ -32,6 +32,7 @@ def collect(context: CollectionContext):
     status = _status(context, run, service, reading)
     if can_ask:
         status = _read_history(context, run, status)
+        status = _read_allowed(context, run, status)
     state = defender_state(status)
     if state == 'unknown' and not run.issues:
         run.issue('unavailable', 'The state that Defender reported is not clear.')
@@ -59,10 +60,11 @@ def _status(context, run, service, reading) -> DefenderStatus:
     values = reading.model_dump(exclude={'definitions_updated_at'})
     try:
         return DefenderStatus(artifact_id=context.id_factory(), observed_at=observed_at, service=service,
-                              definitions_updated_at=updated, history='not_read', **values)
+                              definitions_updated_at=updated, history='not_read', allowed_list='not_read', **values)
     except ValidationError as exc:
         run.issue('invalid_data', 'The state that Defender reported is not valid.', exception_type=type(exc).__name__)
-        return DefenderStatus(artifact_id=context.id_factory(), observed_at=observed_at, history='not_read')
+        return DefenderStatus(artifact_id=context.id_factory(), observed_at=observed_at, history='not_read',
+                              allowed_list='not_read')
 
 
 def _read_history(context, run, status: DefenderStatus) -> DefenderStatus:
@@ -95,3 +97,33 @@ def _read_history(context, run, status: DefenderStatus) -> DefenderStatus:
     else:
         history = 'partly_read' if response.issues or left_out > 0 or bad_times or bad_records else 'read'
     return status.model_copy(update={'history': history})
+
+
+def _read_allowed(context, run, status: DefenderStatus) -> DefenderStatus:
+    query = WindowsQuery.DEFENDER_ALLOWED
+    response = context.windows.run_query(query)
+    failed = any(issue.target == query.value for issue in response.issues)
+    if failed and not response.items and defender_state(status) == 'off':
+        return status
+    run.adapter_issues(response.issues)
+    observed_at = context.clock()
+    before, bad_records = len(run.items), 0
+    names = {item.threat_id: item.threat_name for item in run.items if item.threat_id is not None}
+    # Whole levels first, then threats that were detected on this PC.
+    ordered = sorted(response.items, key=lambda item: (item.threat_level is None, item.threat_id not in names))
+    for record in ordered[:DEFENDER_MAX_ALLOWED]:
+        try:
+            run.items.append(DefenderAllowed(artifact_id=context.id_factory(), observed_at=observed_at,
+                                             threat_name=names.get(record.threat_id), **record.model_dump()))
+        except ValidationError:
+            bad_records += 1
+    left_out = len(response.items) - DEFENDER_MAX_ALLOWED
+    if left_out > 0:
+        run.issue('unavailable', f'Allowed threats left out because the limit is {DEFENDER_MAX_ALLOWED}: {left_out}.')
+    if bad_records:
+        run.issue('invalid_data', f'Allowed threats that are not valid: {bad_records}.')
+    if failed and len(run.items) == before:
+        allowed_list = 'not_read'
+    else:
+        allowed_list = 'partly_read' if response.issues or left_out > 0 or bad_records else 'read'
+    return status.model_copy(update={'allowed_list': allowed_list})

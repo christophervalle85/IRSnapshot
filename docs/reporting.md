@@ -20,13 +20,13 @@ Open the generated HTML file directly in a browser. It has embedded CSS, ordinar
 
 The report includes:
 
-- Summary counts, coverage of all nine sources, a line with the files read and not read, a line with Defender's state and detections, and separate analysis completeness.
+- Summary counts, coverage of all nine sources, a line with the files read and not read, a line with Defender's state, its detections and the threats it is set to allow, and separate analysis completeness.
 - Available system facts and collecting identity, with unavailable values labelled.
 - Severity-ordered findings, original evidence, and structural context.
 - Process ancestry with missing/uncertain parent labels and processes referenced by findings.
 - Network records with explicit ownership-association status, including unresolved owners.
 - Persistence findings and an expandable inventory, with complete raw source evidence available.
-- Microsoft Defender's state, the date of its definitions, and links to the findings about its earlier detections.
+- Microsoft Defender's state, the date of its definitions, and links to the findings about its earlier detections and the threats it is set to allow.
 - Files read, with SHA-256, size and links to the processes or startup entries that use them, and files not read, grouped by reason.
 - A factual UTC timeline distinguishing reported events from observed collection boundaries.
 - Collection/analysis issues and expandable raw evidence.
@@ -35,7 +35,7 @@ The summary shows one of three outcomes:
 
 | Outcome | Meaning | Exit code |
 |---|---|---|
-| Investigation complete | Every source succeeded, every file on record was read and compared with a known-malware list, and Defender was on, with its records read as administrator and definitions at most seven days old | 0 |
+| Investigation complete | Every source succeeded, every file on record was read and compared with a known-malware list, and Defender was on, with its records and allowed threats read as administrator and definitions at most seven days old | 0 |
 | Finished, some checks not run | Nothing failed, but some files were not read, no known-malware list was given, some of its lines could not be used, one of the Defender conditions above was not met, or the snapshot predates these checks | 0 |
 | Partial investigation | A source or the analysis was incomplete, or the file check was skipped | 3 |
 
@@ -46,6 +46,8 @@ Most Windows PCs have startup entries that cannot be traced to a file, so the mi
 ## Microsoft Defender's detections
 
 The reports show what Defender itself had on record: the malware name, its status, the files or locations, the program involved, the times and whether it ran. Each malware name is one finding, or two when some of its detections were removed and others were not. See the [Defender rules](rules.md#microsoft-defender-rules) and [how the records are collected](collection.md#microsoft-defenders-records).
+
+Threats that Defender is set to allow are listed together in one finding, with the action that is set for them. A detection can say "removed" while the same malware is allowed now, and its finding then says so.
 
 The console shows a limited number of detections, files and characters. The HTML report has every collected detection, and `analysis.json` also has the codes Defender reported.
 
@@ -76,7 +78,7 @@ The list is a text file with one SHA-256 per line:
 
 No match does not mean a file is safe. Any change to a file gives it a different SHA-256, and a list only has malware that someone already reported. For a program such as `rundll32.exe`, only the program itself is compared, not the file it loads. A snapshot without file hashes is reported as "not compared".
 
-If a report cannot be saved after the analysis, for example because it is too large, the command still prints any match, and any Defender detection that is not confirmed as removed.
+If a report cannot be saved after the analysis, for example because it is too large, the command still prints any match, any Defender detection that is not confirmed as removed, and the threats that Defender is set to allow.
 
 ## Reading a report
 

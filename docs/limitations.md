@@ -26,6 +26,8 @@ The reports repeat what Defender recorded. They do not check it, and IRSnapshot 
 
 A detection counts as removed only when Defender reports it as cleaned, quarantined or deleted, the action succeeded, nothing more is needed and the threat is not active. Any other value, including a missing one, is reported as not confirmed as removed, so a blocked download is reported there too. When several records name the same threat and the same files, the newest one decides.
 
+IRS-D003 lists the threats that Defender is set to allow when the snapshot is taken. It does not show what was allowed before, or whether an allowed file is on the PC. Defender's exclusions and its other settings are not read, so a report without IRS-D003 does not mean that Defender checks everything.
+
 Records of other antivirus products are not read. When Defender is turned off or not installed, or runs as a backup to another product, check the records of that product.
 
 ## Matching limits

@@ -2,6 +2,10 @@
 
 Dated results below describe the environments and source revisions actually exercised. Earlier platform status is superseded by later execution records.
 
+## Version 1.1.0 — validation pending
+
+New tests cover encoded-command decoding, ATT&CK tags and next steps, handling of invalid Unicode, and console output encodings. No 1.1.0 run results are recorded here yet.
+
 ## Hosted Windows rerun — 2026-12-26
 
 The Windows workflow ran on commit `8ae3c666bc56fbfcacdd81e06ee4f6a861ee6e33`, after merge to `main`. Application code is identical to the `v1.0.0` tag; the commits since then change packaging rules, tests, workflow triggers and documentation. [The run](https://github.com/christophervalle85/IRSnapshot/actions/runs/51920952256) passed on both matrix entries:
@@ -266,7 +270,7 @@ Tested dependency versions: Pydantic 2.13.5, Typer 0.27.2, Rich 14.3.4, psutil 7
 - Stable parent/child associations retain orphans, equal or missing creation times, PID 0, rejected newer parents, and broken cycles. Deep-tree construction handles 1,800 nodes without recursive traversal; rendering is tested for hierarchy and literal labels.
 - Windows path normalization respects boundaries and captured owner-scoped variables, remains independent of the analyst host, and preserves unsupported syntax as unresolved.
 - Direct and indirect variable cycles, expansion fan-out, additional colons/streams, and conflicting root captures cannot produce false supported-path facts or unbounded expansion.
-- PowerShell aliases are distinguished from script arguments and encoded-argument options. Encoded content is retained as opaque text. Missing, unsupported, and malformed options stop interpretation.
+- PowerShell aliases are distinguished from script arguments and encoded-argument options. At this release, encoded content was not decoded. Missing, unsupported, and malformed options stop interpretation.
 - Network ownership retains null, missing, and time-conflicting owners; PID 0 and scoped IPv6 evidence remain intact. Findings obtain structural context without severity propagation or PID-hint guesses.
 - Timeline events use actual captured event timestamps, distinguish reported from observed times, and never substitute task schedules or observation times for unknown execution events.
 - The example reads a valid snapshot without writing files; it reports invalid/missing inputs cleanly and retains evidence when system collection failed. Captured Rich markup and terminal controls render as literal data.
@@ -310,7 +314,17 @@ $LASTEXITCODE
 .\.venv\Scripts\python.exe -m pip wheel --no-deps --wheel-dir dist .
 ```
 
-The review sample should produce thirteen findings and exit 0; the partial sample should produce eleven and exit 3. A Windows account without permission to create symbolic links may skip alias tests; inspect the test summary rather than assuming a zero-skip result. The [README](../README.md) includes the analysis/collection subset commands and a sample storage round trip. The output file must not already exist unless you explicitly add `--overwrite`.
+The review sample should produce thirteen findings and exit 0; the partial sample should produce eleven and exit 3. A Windows account without permission to create symbolic links may skip alias tests; inspect the test summary rather than assuming a zero-skip result. The focused commands are below, and [data model](data-model.md#load-and-save-a-snapshot) has a storage round trip. The output file must not already exist unless you explicitly add `--overwrite`.
+
+## Focused test commands
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/test_process_rules.py tests/test_persistence_rules.py tests/test_engine.py tests/test_reporting.py tests/test_cli.py tests/test_sample_analysis.py -q
+.\.venv\Scripts\python.exe -m pytest tests/test_windows_adapters.py tests/test_collectors.py tests/test_collection_pipeline.py tests/test_collect_cli.py -q
+.\.venv\Scripts\python.exe -m pytest tests/test_html_report.py tests/test_investigation.py tests/test_workflow_cli.py -q
+```
+
+On macOS, create the environment with `python3 -m venv .venv` and use `.venv/bin/python` and `.venv/bin/irsnapshot`. No credentials, personal endpoint records or malicious commands are needed; fixture paths and usernames are example data. A macOS run does not validate Windows integration.
 
 ## Remaining validation limits
 

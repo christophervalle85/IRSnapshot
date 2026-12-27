@@ -1,5 +1,6 @@
-# IRSnapshot data model — schema 1.0
+# IRSnapshot data model
 
+Snapshot schema `1.0`, analysis schema `1.1`, bundled ruleset `1.1.0`. Analysis reports written with schema `1.0` still validate.
 
 The tables below specify the serialized data model used by collection, analysis, and reporting. `T?` means `T | None`, with a default of `None`. Collections use `list[T]` with independent empty defaults, except Finding.artifact_ids and Finding.evidence, which are required and nonempty. Other fields are required unless a default is stated. No arbitrary `dict[str, Any]` crosses component boundaries. External API dictionaries are validated at typed adapter boundaries.
 
@@ -52,14 +53,14 @@ Every completed collection attempt records all seven collector runs, including f
 | Model | Fields |
 |---|---|
 | `EvidenceItem` | `artifact_id: UUID`, `field: str`, `value: str/int/float/bool/null/list[str]`, `explanation: str` |
-| `Finding` | `finding_id: UUID`, `rule_id: str`, `title: str`, `severity: Severity`, `description: str`, `artifact_ids: list[UUID]`, `pids: list[PID]`, `evidence: list[EvidenceItem]`, `mitre_technique: str?` |
+| `Finding` | `finding_id: UUID`, `rule_id: str`, `title: str`, `severity: Severity`, `description: str`, `artifact_ids: list[UUID]`, `pids: list[PID]`, `evidence: list[EvidenceItem]`, `mitre_technique: str?`, `next_steps: list[str]` |
 | `ProcessNode` | `process_id: UUID`, `parent_id: UUID?`, `child_ids: list[UUID]`, `parent_status: root/linked/unverified/missing/newer_parent/cycle_broken` |
 | `ProcessTree` | `nodes: list[ProcessNode]`, `root_ids: list[UUID]` |
 | `NetworkProcessLink` | `connection_id: UUID`, `process_id: UUID?`, `status: pid_match/owner_unavailable/process_missing/temporal_conflict` |
 | `FindingContext` | `finding_id: UUID`, `process_ids: list[UUID]`, `ancestor_ids: list[UUID]`, `child_ids: list[UUID]`, `connection_ids: list[UUID]` |
 | `TimelineEvent` | `timestamp: Timestamp`, `kind: boot/process_start/user_logon/collection_start/collection_end`, `basis: reported/observed`, `description: str`, `artifact_ids: list[UUID]` |
 | `AnalysisIssue` | `component: str`, `message: str`, `artifact_ids: list[UUID]`, `rule_id: str?` |
-| `AnalysisResult` | `schema_version: Literal["1.0"] = "1.0"`, `snapshot_id: UUID`, `ruleset_version: str`, `complete: bool`, `findings: list[Finding]`, `process_tree: ProcessTree`, `network_links: list[NetworkProcessLink]`, `finding_context: list[FindingContext]`, `timeline: list[TimelineEvent]`, `issues: list[AnalysisIssue]` |
+| `AnalysisResult` | `schema_version: Literal["1.0", "1.1"] = "1.1"`, `snapshot_id: UUID`, `ruleset_version: str`, `complete: bool`, `findings: list[Finding]`, `process_tree: ProcessTree`, `network_links: list[NetworkProcessLink]`, `finding_context: list[FindingContext]`, `timeline: list[TimelineEvent]`, `issues: list[AnalysisIssue]` |
 | `InvestigationReport` | `snapshot: SystemSnapshot`, `analysis: AnalysisResult` |
 
 Findings require at least one evidence item and referenced artifact. The analysis engine generates deterministic finding IDs and validates derived results against this contract.
@@ -67,8 +68,22 @@ Findings require at least one evidence item and referenced artifact. The analysi
 
 ## Validation boundaries
 
-Models normalize aware ISO 8601 timestamps to UTC and reject numeric epoch inputs. Collector scope must be explicit. A failed or skipped collector has zero records and at least one issue; a partial collector retains valid records and explains failures. Every snapshot contains exactly one run per collector. A successful run may be empty where absence is meaningful. Storage additionally requires an explicit schema_version and rejects duplicate JSON keys.
+Models normalize aware ISO 8601 timestamps to UTC and reject numeric epoch inputs. Collector scope must be explicit. A failed or skipped collector has zero records and at least one issue; a partial collector retains valid records and explains failures. Every snapshot contains exactly one run per collector. A successful run may be empty where absence is meaningful. Storage additionally requires an explicit `schema_version: "1.0"` and rejects duplicate JSON keys, unsupported versions and text that is not valid Unicode.
 
 Serialized Windows paths are strings, not host-resolved Path objects. Raw scheduled boundaries without offsets are retained without creating a normalized event time. Report models validate reference endpoints; they do not establish causal or temporal correlation. ProcessTree validates structure but never constructs a tree.
 
-Models can be mutated; nested mutations require explicit revalidation. The storage writer performs full revalidation before publication. JSON Schema expresses types and limits; Python validators additionally enforce IP-address syntax, timestamp semantics, cross-record relationships and coverage.
+Models can be mutated; nested mutations require explicit revalidation. The storage writer and the interpretation APIs revalidate their model inputs. Collection-time values stay distinct from event times: an unknown process start or task execution time is never inferred from an observation timestamp. JSON Schema expresses types and limits; Python validators additionally enforce IP-address syntax, timestamp semantics, cross-record relationships and coverage.
+
+## Load and save a snapshot
+
+This reads synthetic evidence and writes a new validated copy. It does not inspect your endpoint.
+
+```powershell
+.\.venv\Scripts\python.exe -c "from pathlib import Path; from irsnapshot.storage import load_snapshot, write_snapshot; s = load_snapshot(Path('samples/benign.snapshot.json')); print(s.system.hostname, len(s.processes)); write_snapshot(s, Path('snapshot-copy.json'))"
+```
+
+Expected output: `EXAMPLE-LAB 1`. The new `snapshot-copy.json` is UTF-8 JSON. Running this a second time raises `FileExistsError` and keeps the first copy. To replace it, call `write_snapshot(snapshot, path, overwrite=True)`.
+
+Invalid evidence raises `SnapshotValidationError`, and filesystem failures raise `OSError` subclasses. Invalid in-memory models raise a Pydantic error before any file is published.
+
+Writes use a temporary sibling file, flush and sync it, then publish it atomically. A new file needs filesystem hard-link support; an explicit overwrite uses atomic replacement. Unsupported filesystems fail instead of falling back to a race-prone write. The destination directory must exist. Snapshots are limited to 64 MiB when read and written. None of this is a forensic chain of custody or a guarantee against power loss.

@@ -1,6 +1,6 @@
 # Architecture and implementation
 
-Status: version 1.0.0 implements the application feature set and completes M6 release packaging. Windows 10/11 desktop validation is deferred; the verified native environment is elevated Windows Server 2025 x64. See README and testing.md for current capabilities and verification.
+Status: version 1.0.0 completed the four-command application and M6 release packaging. Version 1.1.0 adds decoded PowerShell text, ATT&CK tags and next steps; its validation is pending. Windows 10/11 desktop validation is deferred; the verified native environment is elevated Windows Server 2025 x64. See README and testing.md for current capabilities and verification.
 
 ## 1. Scope and approach
 
@@ -29,6 +29,7 @@ IRSnapshot/
 ├── pyproject.toml
 ├── README.md
 ├── CHANGELOG.md
+├── LICENSE
 ├── .gitignore
 ├── .github/
 │   └── workflows/
@@ -169,14 +170,14 @@ Every completed collection attempt records all seven collector runs, including f
 | Model | Fields |
 |---|---|
 | `EvidenceItem` | `artifact_id: UUID`, `field: str`, `value: str/int/float/bool/null/list[str]`, `explanation: str` |
-| `Finding` | `finding_id: UUID`, `rule_id: str`, `title: str`, `severity: Severity`, `description: str`, `artifact_ids: list[UUID]`, `pids: list[PID]`, `evidence: list[EvidenceItem]`, `mitre_technique: str?` |
+| `Finding` | `finding_id: UUID`, `rule_id: str`, `title: str`, `severity: Severity`, `description: str`, `artifact_ids: list[UUID]`, `pids: list[PID]`, `evidence: list[EvidenceItem]`, `mitre_technique: str?`, `next_steps: list[str]` |
 | `ProcessNode` | `process_id: UUID`, `parent_id: UUID?`, `child_ids: list[UUID]`, `parent_status: root/linked/unverified/missing/newer_parent/cycle_broken` |
 | `ProcessTree` | `nodes: list[ProcessNode]`, `root_ids: list[UUID]` |
 | `NetworkProcessLink` | `connection_id: UUID`, `process_id: UUID?`, `status: pid_match/owner_unavailable/process_missing/temporal_conflict` |
 | `FindingContext` | `finding_id: UUID`, `process_ids: list[UUID]`, `ancestor_ids: list[UUID]`, `child_ids: list[UUID]`, `connection_ids: list[UUID]` |
 | `TimelineEvent` | `timestamp: Timestamp`, `kind: boot/process_start/user_logon/collection_start/collection_end`, `basis: reported/observed`, `description: str`, `artifact_ids: list[UUID]` |
 | `AnalysisIssue` | `component: str`, `message: str`, `artifact_ids: list[UUID]`, `rule_id: str?` |
-| `AnalysisResult` | `schema_version: Literal["1.0"] = "1.0"`, `snapshot_id: UUID`, `ruleset_version: str`, `complete: bool`, `findings: list[Finding]`, `process_tree: ProcessTree`, `network_links: list[NetworkProcessLink]`, `finding_context: list[FindingContext]`, `timeline: list[TimelineEvent]`, `issues: list[AnalysisIssue]` |
+| `AnalysisResult` | `schema_version: Literal["1.0", "1.1"] = "1.1"`, `snapshot_id: UUID`, `ruleset_version: str`, `complete: bool`, `findings: list[Finding]`, `process_tree: ProcessTree`, `network_links: list[NetworkProcessLink]`, `finding_context: list[FindingContext]`, `timeline: list[TimelineEvent]`, `issues: list[AnalysisIssue]` |
 | `InvestigationReport` | `snapshot: SystemSnapshot`, `analysis: AnalysisResult` |
 
 Findings require at least one evidence item and referenced artifact. Finding IDs derive deterministically from snapshot ID, rule ID, and sorted matched artifact IDs. Reanalysis of the same snapshot and ruleset produces the same analysis, ordering, and IDs; the analyzer does not call the current clock. This is independent of whether the original collection was complete.
@@ -193,12 +194,12 @@ These signatures are design contracts. Milestones 1–5 implement storage, inter
 | System collector | `collect(context: CollectionContext) -> CollectorResult[SystemInventory]` | SystemInventory contains `system: SystemInfo` and `path_context: PathContext`. The pipeline transfers both into the snapshot and updates context for subsequent collectors. |
 | Persistence collector | `collect(context, services: list[ServiceArtifact], tasks: list[ScheduledTaskArtifact]) -> CollectorResult[PersistenceArtifact]` | Enumerate Run/Startup entries and project already-collected tasks/services without querying them again. |
 | Collection orchestration | `collect_snapshot(context: CollectionContext) -> SystemSnapshot` | Platform check, seven isolated collector runs, snapshot validation. |
-| Storage | `load_snapshot(path: Path) -> SystemSnapshot`; `write_snapshot(snapshot, path: Path) -> None` | UTF-8 JSON, version rejection, atomic file publication, clear I/O failures. |
-| Command parsing | `parse_process_command(process: ProcessArtifact) -> CommandFacts`; `parse_command_target(command: str) -> CommandTarget` | Internal typed results: executable name/host options and target path/ambiguity explanation respectively. Preserve original evidence. |
+| Storage | `load_snapshot(path: Path) -> SystemSnapshot`; `write_snapshot(snapshot, path: Path) -> None` | UTF-8 JSON, version and invalid-Unicode rejection, atomic file publication, clear I/O failures. |
+| Command parsing | `parse_process_command(process: ProcessArtifact) -> CommandFacts`; `parse_command_target(command: str) -> CommandTarget` | Internal typed results: executable name/host options and target path/ambiguity explanation respectively. Preserve original evidence. `decode_encoded_command(value: str) -> str | None` decodes one value for display. |
 | Path classification | `classify_path(path: str, context: PathContext, owner_sid: str | None) -> PathAssessment` | Internal typed result with category, normalized path, confidence, and basis. Lexical classification only. |
 | Tree construction | `build_process_tree(processes: list[ProcessArtifact]) -> ProcessTree` | PID/PPID links, parent-time checks, orphan handling, deterministic cycle-safe structure. |
 | Network correlation | `correlate_network(snapshot: SystemSnapshot) -> list[NetworkProcessLink]` | Local PID association with explicit unresolved/conflicting cases. |
-| Rule | `Rule.evaluate(context: AnalysisContext) -> list[Finding]` | Rule is a frozen dataclass with ID/title/severity/optional ATT&CK metadata and evaluator callable. AnalysisContext contains the snapshot, tree, and network links. |
+| Rule | `Rule.evaluate(context: AnalysisContext) -> list[Finding]` | Rule is a frozen dataclass with ID/title/severity, optional ATT&CK tag, next steps and evaluator callable. AnalysisContext contains the snapshot, tree, and network links. |
 | Analysis entry point | `analyze_snapshot(snapshot: SystemSnapshot, rules: Sequence[Rule] = DEFAULT_RULES) -> AnalysisResult` | Build context, evaluate rules, sort/deduplicate findings, correlate and build timeline. |
 | Finding correlation | `correlate_findings(findings, tree, links) -> list[FindingContext]` | Associate evidence without increasing severity or implying causality. |
 | Timeline | `build_timeline(snapshot: SystemSnapshot) -> list[TimelineEvent]` | Use known event times, plus explicitly labelled collection boundaries. |
@@ -231,6 +232,7 @@ Expected source failures are handled close to the failing item. The orchestrator
 | PowerShell blocking, encoding, or policy restrictions | Use the trusted system executable, argument-vector invocation, no shell, NoProfile/NonInteractive, fixed script text, explicit JSON projection/UTF-8 encoding, bounded timeout, captured stderr, and checked return status. Do not change execution policy. |
 | PowerShell zero/one/many object serialization | Queries explicitly return arrays and nested properties at sufficient JSON depth. Boundary tests cover empty arrays, singleton arrays, malformed output, Unicode, timeouts, and nonzero return codes. |
 | Scheduled task complexity | Collect all actions and projected trigger details. Include COM/other actions as inventory even when no executable rule applies. A disabled task remains evidence, with disabled state visible. |
+| Text that is not valid Unicode | Replace invalid characters with U+FFFD in each source result and record an `invalid_data` issue, so the snapshot can be saved. |
 | Time semantics | UTC normalization with aware datetimes. A task trigger is a planned boundary, not execution time. Do not fabricate Run-key creation time, service-install time, connection-start time, or terminated-process history. |
 | Self-observation | Record the collection interval. IRSnapshot and its inventory subprocesses may appear in the snapshot; no hidden filtering. |
 | Partial investigation | Persist successes and all coverage issues. Collector errors are distinct from detection severity. Reports explicitly distinguish "no findings" from "complete coverage." |
@@ -240,11 +242,11 @@ Platform facts informing these choices: psutil documents permission and disappea
 
 ## 6. Initial deterministic rules
 
-Thirteen initial rules cover process and persistence behaviors. All have positive and negative fixtures, stable IDs, evidence fields, a fixed severity, and an explanation of plausible benign use. ATT&CK technique identifiers are optional enrichment, validated against official technique pages during implementation; they do not alter matching or severity.
+Thirteen initial rules cover process and persistence behaviors. All have positive and negative fixtures, stable IDs, evidence fields, a fixed severity, and an explanation of plausible benign use. ATT&CK tags are optional and do not alter matching or severity; every rule also carries next steps. The [rule reference](rules.md#attck-tags-and-next-steps) lists both.
 
 | ID | Condition | Severity | Why it warrants review / boundaries |
 |---|---|---|---|
-| IRS-P001 | PowerShell/pwsh host invocation with EncodedCommand or a tested accepted alias/abbreviation | medium | Encoded command content obscures casual inspection; legitimate automation also uses it. Do not confuse EncodedArguments or script arguments with host switches. |
+| IRS-P001 | PowerShell/pwsh host invocation with EncodedCommand or a tested accepted alias/abbreviation | medium | Encoded command content obscures casual inspection; legitimate automation also uses it. The value is [decoded for display](rules.md#decoded-encoded-commands). Do not confuse EncodedArguments or script arguments with host switches. |
 | IRS-P002 | PowerShell/pwsh host WindowStyle option requests Hidden | low | Hides an interactive window; also common in legitimate automation. Require an actual host option/value pair. |
 | IRS-P003 | Direct child PowerShell/pwsh of a recognized Office process | high | Office-to-shell execution can result from document-driven code; confirm workflow and document context. |
 | IRS-P004 | Direct child cmd.exe of a recognized Office process | medium | Office starting a command shell deserves contextual review; does not prove exploitation. |

@@ -6,11 +6,11 @@ The sample contains one artifact in each of seven categories and seven successfu
 
 The process has an absent parent, which is valid evidence for later orphan-tree handling. The network entry is a loopback listener. The disabled task retains a raw start boundary with no timezone, while its normalized timestamp stays null. The service persistence entry references the service's artifact ID.
 
-The word `benign` describes the sample's intended illustrative use. The current ruleset produces no findings for it; that result is not a security verdict. The sample retains its original capture-tool version `0.1.0`, while the new fixtures below use `0.3.0`. All use schema `1.0`. Fixture strings are never executed.
+The word `benign` describes the sample's intended illustrative use. The bundled ruleset produces no findings for it; that result is not a security verdict. The sample retains its original capture-tool version `0.1.0`, while the new fixtures below use `0.3.0`. All use schema `1.0`. Fixture strings are never executed.
 
 ## Review walkthrough
 
-`review.snapshot.json` extends the invented inventory with ten processes, including an Office parent and three direct shell/script-host children. Encoded and hidden-window PowerShell options, TEMP/AppData executables, and narrow certutil/rundll32/regsvr32 patterns exercise all ten process rules. The encoded string represents a harmless synthetic output command and remains opaque to the analyzer.
+`review.snapshot.json` extends the invented inventory with ten processes, including an Office parent and three direct shell/script-host children. Encoded and hidden-window PowerShell options, TEMP/AppData executables, and narrow certutil/rundll32/regsvr32 patterns exercise all ten process rules. The encoded string is a harmless synthetic output command, `Write-Output "Synthetic fixture only"`. IRS-P001 shows it decoded; it is never run.
 
 A Run value, disabled task, and stopped service exercise the three persistence rules. The task has two matching actions; it produces one finding retaining both actions as evidence. Service/task persistence projections remain in inventory and do not duplicate source-artifact findings. The expected total is **13 findings**, exactly one per rule.
 

@@ -1,4 +1,4 @@
-# Rule reference — ruleset 1.0.0
+# Rule reference — ruleset 1.1.0
 
 IRSnapshot applies thirteen explicit predicates to saved evidence. Each finding identifies its rule, fixed severity, matching artifact UUIDs, original evidence fields, and a plausible benign explanation. A match means the pattern warrants review; it does not establish malware, compromise, intent, or successful execution.
 
@@ -6,7 +6,7 @@ IRSnapshot applies thirteen explicit predicates to saved evidence. Each finding 
 
 | ID | Severity | Matching evidence | Important exclusions and benign explanations |
 |---|---|---|---|
-| IRS-P001 | medium | Recognized PowerShell/pwsh host `EncodedCommand` option or supported alias | Script arguments and `EncodedArguments` do not match. Encoded values stay opaque. Legitimate automation uses encoding. |
+| IRS-P001 | medium | Recognized PowerShell/pwsh host `EncodedCommand` option or supported alias | Script arguments and `EncodedArguments` do not match. The value is [decoded for reading](#decoded-encoded-commands). Legitimate automation uses encoding. |
 | IRS-P002 | low | Recognized host `WindowStyle` option with value `Hidden` | Text inside a script is not a host option. Background automation commonly suppresses windows. |
 | IRS-P003 | high | Direct Office child is PowerShell/pwsh, with a temporally consistent tree link | An ancestor several levels away, missing start times, or a newer parent does not match. Office automation can legitimately launch a shell. |
 | IRS-P004 | medium | Same direct Office relationship, child is cmd | Same relationship safeguards. Approved document workflows may use command scripts. |
@@ -43,13 +43,65 @@ Before `-File`/`-f`, the persistence parser accepts `NoLogo`/`nol`, `NoProfile`/
 
 Unsupported or malformed quoting, ambiguous unquoted executable paths, missing values, inline `-Command`/`-EncodedCommand`, nested shells, relative locations without captured context, and unresolved variables do not become script findings. This is a lexical subset, not a general Windows shell parser. The analyzer never launches an interpreter, reads a script, resolves a shortcut, or checks path permissions.
 
+## Decoded encoded commands
+
+An IRS-P001 finding adds a `decoded_command` evidence item holding the text of the `-EncodedCommand` value, decoded once as Base64 of UTF-16LE. The original value stays in the finding. No rule matches on the decoded text, and IRS-P002 does not repeat it.
+
+Only the command lines of running processes are decoded. Run keys, scheduled tasks, services, `-EncodedArguments` and encodings nested inside the decoded text are not.
+
+| Case | `decoded_command` value |
+|---|---|
+| Decoded | The text, with a note that IRSnapshot did not execute it |
+| Some bytes are not valid text | Those bytes appear as U+FFFD, and the explanation says so |
+| Hidden or non-ASCII characters | The text, with a warning that it may not read the way it looks |
+| Not valid encoded text | Empty (null), with the reason |
+| Value longer than 32,767 characters | Empty (null): too long |
+| Value that would take the report past 1,000,000 encoded characters | Empty (null): report limit reached |
+
+None of these cases removes the finding, changes the exit code or marks the analysis incomplete.
+
+Before relying on or sharing decoded text:
+
+- It does not prove the command ran, or that it is all that ran.
+- It can contain passwords or other secrets. Nothing is redacted, so review reports before sharing them.
+- Do not paste it into PowerShell.
+- Antivirus software may flag a report that contains a readable script. The saved snapshot keeps the original evidence.
+
+## ATT&CK tags and next steps
+
+A tag means the matched pattern is associated with that technique. It never means the attack happened. Tags come from [MITRE ATT&CK](https://attack.mitre.org/) v20.2 and do not change what a rule matches or its severity.
+
+| Rule | ATT&CK tag | What to check next |
+|---|---|---|
+| IRS-P001 | T1027.010 Command Obfuscation | 1. Read the decoded command and note any URLs, files or accounts. 2. Check the parent process and user. 3. Ask the owner whether a management tool or script runs it. |
+| IRS-P002 | T1564.003 Hidden Window | 1. Read the full command line, and the decoded text under IRS-P001 if present. 2. Check what started it. 3. Look for a matching scheduled task or logon script. |
+| IRS-P003 | T1059.001 PowerShell | 1. Ask the user which document was open and where it came from. 2. Read the PowerShell command line. 3. Review its child processes and connections. |
+| IRS-P004 | T1059.003 Windows Command Shell | 1. Ask which document or add-in was in use. 2. Read the cmd command line. 3. Review what cmd started. |
+| IRS-P005 | T1059 Command and Scripting Interpreter | 1. Ask which document was open. 2. Find the script path in the command line. 3. Review the script as text without running it. |
+| IRS-P006 | none | 1. Check whether an install or update was running. 2. Check the file's signature and creation time. 3. Identify what started it. |
+| IRS-P007 | none | 1. Identify the application and whether the user installed it. 2. Check the file's signature. 3. Look for a startup entry pointing to it. |
+| IRS-P008 | T1105 Ingress Tool Transfer | 1. Check the source address against approved sites without opening it. 2. Locate the output file and record its hash. 3. Identify who ran the command. |
+| IRS-P009 | T1218.011 Rundll32 | 1. Preserve the full command line. 2. Check the parent process. 3. Review connections and child processes. |
+| IRS-P010 | T1218.010 Regsvr32 | 1. Record the remote address without opening it. 2. Check the parent process and user. 3. Search proxy or DNS logs for it. |
+| IRS-R001 | T1547.001 Registry Run Keys / Startup Folder | 1. Confirm the program with the account owner. 2. Check the target's signature and creation time. 3. Check whether it is running now. |
+| IRS-R002 | T1053.005 Scheduled Task | 1. Review the task's author, triggers and account. 2. Inspect the target file. 3. Check task history for past runs. |
+| IRS-R003 | T1543.003 Windows Service | 1. Identify the product that installed it. 2. Check the file's signature and folder permissions. 3. Review the service account and start type. |
+
+IRS-P006 and IRS-P007 have no tag because a folder location alone does not show a technique. IRS-P005 uses the parent technique because the rule does not check which script language ran.
+
+ATT&CK is a registered trademark of The MITRE Corporation, used under the [ATT&CK terms of use](https://attack.mitre.org/resources/legal-and-branding/terms-of-use/):
+
+> The MITRE Corporation (MITRE) hereby grants you a non-exclusive, royalty-free license to use ATT&CK® for research, development, and commercial purposes. Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.
+
+© 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation.
+
 ## Evidence, identity, and completeness
 
 Finding IDs use UUIDv5 with the snapshot UUID as namespace and the rule ID plus sorted matched artifact UUIDs as the name. Reordering evidence does not create new finding identities. Findings sort by severity (highest first), rule ID, then finding ID. Several actions matching one task retain their distinct evidence in the same finding. Related findings never increase one another's severity.
 
 A rule failure produces an `AnalysisIssue` and `complete=false`; successful rules retain their findings. Collection failures stay in `snapshot.collector_runs`. An analysis can be complete while its evidence collection is partial. Missing fields and unsupported syntax limit the rules' ability to match; the original evidence and coverage records remain in the JSON report.
 
-No findings means no supported predicate matched the available evidence. It does not mean the host is clean, the inventory is complete, or a command was harmless. Initial rules do not assign critical severity. Optional ATT&CK metadata does not affect any predicate or severity.
+No findings means no supported predicate matched the available evidence. It does not mean the host is clean, the inventory is complete, or a command was harmless. Initial rules do not assign critical severity. ATT&CK tags do not affect any predicate or severity.
 
 ## Fixture walkthrough and tests
 

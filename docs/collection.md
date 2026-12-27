@@ -20,6 +20,8 @@ The inventory spans an interval rather than an atomic point in time. The collect
 
 Process and service fields use per-field error handling. A denied executable path does not discard a readable PID, name, or command line. Missing observations and malformed source data produce issues rather than guessed values. A failed collector does not stop the remaining collectors. Each snapshot records exactly seven collector runs, including failed/skipped sources.
 
+Captured text that is not valid Unicode has the invalid characters replaced with U+FFFD. The source is marked partial with an `invalid_data` issue, and the snapshot can still be saved. Loading a snapshot file that contains such text fails with exit 2.
+
 ## Identity, paths, registry views, and shortcuts
 
 HKCU and per-user Startup mean the identity running IRSnapshot. An elevated process launched with different credentials may therefore collect a different user's scope. Current-token observations are separate from interactive sessions. Administrator membership uses the built-in SID `S-1-5-32-544`, avoiding a dependency on the group's display language. [Microsoft documents the SID parameter and the 64-bit host requirement](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.localaccounts/get-localgroupmember?view=powershell-5.1).

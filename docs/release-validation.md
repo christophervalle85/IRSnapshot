@@ -1,6 +1,6 @@
 # Release validation
 
-Version `1.0.0` completes the four-command triage workflow and release packaging. Native verification covers elevated Windows Server 2025 x64. Windows 10/11 x64 desktop checks are deferred and do not block this release. The [testing record](testing.md) contains observed results. A workflow file or a checklist alone is not evidence that a platform passed.
+Version `1.0.0` completes the four-command triage workflow and release packaging. Native verification covers elevated Windows Server 2025 x64. Windows 10/11 x64 desktop checks are deferred and do not block this release. The [testing record](testing.md) contains observed results. A workflow file or a checklist alone is not evidence that a platform passed. Validation of version `1.1.0` is pending; the results on this page are for `1.0.0`.
 
 ## Automated Windows checks
 

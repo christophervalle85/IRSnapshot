@@ -10,12 +10,13 @@ I built IRSnapshot around a saved Windows triage snapshot so I could separate co
 | Deterministic rules and finding identifiers | I wanted each finding to be reproducible and traceable to its source artifacts. |
 | Separate collection, analysis, correlation, and reporting | I kept these stages separate so saved snapshots can be analyzed offline and components can be tested independently. |
 | Save the snapshot before generating reports | I save the snapshot first so a later failure leaves collected evidence available for recovery. |
+| Decode `-EncodedCommand` for reading only | I wanted a flagged command to be readable without running it, so the text is shown as evidence and no rule matches on it. |
 | Fixed Windows queries and escaped report content | I keep captured evidence separate from executable code and presentation markup. |
 | Atomic publication and explicit overwrite protection | I preserve existing files when publication fails or a destination is already occupied. |
 
 ## Example investigation
 
-The [demo directory](../portfolio-demo/README.md) contains ready-to-open reports and their original synthetic snapshots. After downloading or cloning the repository:
+The [demo directory](../portfolio-demo/README.md) contains ready-to-open reports and their original synthetic snapshots. The committed demo reports were generated with version 1.0.0, so they have no decoded commands, ATT&CK tags or next steps. Generate a report from the checkout, as shown below, to see those. After downloading or cloning the repository:
 
 1. Open `portfolio-demo/review.html`. Inspect a finding's rule, evidence, explanation, and process context. This sample produces 13 findings, one per rule.
 2. Open `portfolio-demo/partial.html`. Review the 11 retained findings alongside failed collection sources. Partial coverage remains visible throughout the report.
@@ -34,6 +35,8 @@ $LASTEXITCODE # Expected: 3 for the partial-coverage sample.
 Use a new output path, or explicitly pass `--overwrite` to replace an existing report.
 
 ## Validation status
+
+These results are for version 1.0.0. Validation of 1.1.0 is pending.
 
 | Area | Recorded result |
 |---|---|

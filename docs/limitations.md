@@ -6,7 +6,7 @@ IRSnapshot implements local Windows evidence collection, offline analysis, stand
 
 A snapshot covers a collection interval rather than one atomic instant. It cannot reconstruct exited processes, historical network ownership, past connections, deleted persistence, or events that were never captured. A missing parent or owner is retained as unresolved. PID matches are associations, not verified historical identity.
 
-All eight collector records describe declared scope and failures. Successful collection means that scope was queried; it cannot promise visibility into every endpoint behavior. Failed/skipped sources are distinct from successfully empty sources. A denied field stays null and carries its collection issue. An analysis can finish successfully using incomplete evidence; the CLI still returns 3 when collection was partial, failed, or skipped.
+All nine collector records describe declared scope and failures. Successful collection means that scope was queried; it cannot promise visibility into every endpoint behavior. Failed/skipped sources are distinct from successfully empty sources. A denied field stays null and carries its collection issue. An analysis can finish successfully using incomplete evidence; the CLI still returns 3 when collection was partial, failed, or skipped.
 
 Live collection targets Windows 10/11 x64 with 64-bit Python and Windows PowerShell 5.1. Current-user registry and Startup scope follow the collecting identity. Other users' offline hives, recursive domain membership, historical events, and packet capture are outside the collection scope. [Collection details](collection.md) describe the individual sources and their limitations.
 
@@ -19,6 +19,14 @@ DLLs, drivers, scripts started by running processes, files on network drives and
 ## Known-malware list
 
 A match means that the file has a SHA-256 on the list that was supplied. It is only as reliable as that list. No match says nothing about whether a file is safe: a changed copy has another SHA-256, and only files that were read are compared. The report records which list was used. The list's folder is left out of that record, but `run` can capture its own command line, which contains the path as it was typed.
+
+## Microsoft Defender's records
+
+The reports repeat what Defender recorded. They do not check it, and IRSnapshot does not scan anything itself. Defender's history can be incomplete: old records are deleted, and malware it did not recognize has none. An empty history is not proof that the PC is safe, and neither is a detection recorded as removed.
+
+A detection counts as removed only when Defender reports it as cleaned, quarantined or deleted, the action succeeded, nothing more is needed and the threat is not active. Any other value, including a missing one, is reported as not confirmed as removed, so a blocked download is reported there too. When several records name the same threat and the same files, the newest one decides.
+
+Records of other antivirus products are not read. When Defender is turned off or not installed, or runs as a backup to another product, check the records of that product.
 
 ## Matching limits
 
@@ -42,7 +50,7 @@ During collection, invalid characters are replaced with U+FFFD and the source is
 
 ## Local files and output
 
-Analysis and offline reporting perform no network requests or endpoint queries and never execute captured commands. Console evidence is rendered as literal text with control characters visible. HTML escapes source evidence, has no scripts or external assets, and never turns artifact strings into active links. JSON and HTML retain evidence including command lines, usernames, addresses, and collection errors; those fields may contain sensitive information in real snapshots. Review the actual content before sharing a report.
+Analysis and offline reporting perform no network requests or endpoint queries and never execute captured commands. Console evidence is rendered as literal text with control characters visible. HTML escapes source evidence, has no scripts or external assets, and never turns artifact strings into active links. JSON and HTML retain evidence including command lines, usernames, addresses, and collection errors; those fields may contain sensitive information in real snapshots. Defender's records can add command lines and web addresses. Review the actual content before sharing a report.
 
 The JSON report is a separate envelope containing `snapshot` and `analysis`; it is not itself a snapshot input to `analyze`. The output destination cannot alias the input snapshot, even when overwrite is requested. Other existing reports are preserved unless `--overwrite` is supplied. Atomic publication requires filesystem support: new-file no-clobber publication uses a hard link, and replacement uses an atomic rename. This is not chain-of-custody tooling or a power-loss durability guarantee.
 

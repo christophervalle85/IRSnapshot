@@ -1,9 +1,9 @@
 {
-  "prepared_date": "2026-10-28",
+  "prepared_date": "2026-12-26",
   "synthetic_only": true,
-  "source_commit": "586b246125a656ded006800296a1b367a5c2cafc",
-  "windows_tested_code_commit": "de3566d7bce357e9e153ae35f50dabf29e9a8422",
-  "package_version": "1.0.0",
+  "source_commit": "fecfb13ddc9a4e800c75644cb5e228ced3a09629",
+  "windows_tested_code_commit": "fecfb13ddc9a4e800c75644cb5e228ced3a09629",
+  "package_version": "1.1.0",
   "installed_source_files_verified": 41,
   "cases": [
     {
@@ -29,18 +29,18 @@
     }
   ],
   "files_sha256": {
-    "README.md": "ec6cb7c16d3a378940d08cb434a3b812e1c0e2069b4b22d06d24ad8010b005f9",
-    "benign.analysis.json": "dfc6c1568b6d00edbe8abf78d1f21f99333995d72006c0d4ec6b05ccb5f6fed4",
-    "benign.html": "f2269a9678b209d9f76a572420d145b45e47dcb01efa73d70fdf0a720c748ff7",
-    "partial.analysis.json": "06caae333328813775faf6fd1f8530026dfc19e0f2919f36e8c62ebe7756d336",
-    "partial.html": "fd13e9100cfb4f06c99a835e557fad6b158ef3f207012c95eb012b1bf657212e",
-    "review.analysis.json": "9dc1492588ac8e9cbe74c928d6cb99a552f3ced48423abba7d06ec66dfc39b52",
-    "review.html": "ed3e25bb4bbd772bd770812b37100a629b38e7057b1a1348176de2b5030079ea",
+    "README.md": "dda96058607f42f0132941af671507f397394fba4eeadeb173f23858f8652a3c",
+    "benign.analysis.json": "946523842a2feb149eb134b1a98c7e53335dd554b9abc5e894cd21dcc1aa8a04",
+    "benign.html": "15fcd5279a58e8c8b52e87c8aa6e4203d86d244a493b9992b06984f2efd43609",
+    "partial.analysis.json": "8f9027ccb370c63374fadc7953fdce6b305aabb5a272117b72b9c45f72bef3f6",
+    "partial.html": "406c92c1f05d946b8d0b6c42c5f424c151cab873855da11b97b9c37d60f2cb09",
+    "review.analysis.json": "e534a60bde7518661c3a7d72edbc96ee4a28f0389e17cc81c10e7a0bba45bc48",
+    "review.html": "db68594b5377c9f215d22180761f5551c31f5f641205f9d2f58eac6e1524f0a9",
     "samples/benign.snapshot.json": "187c77ed1079fd40109f1064c27ae459b4a166f6e39f97a0f707ad99ff8229b4",
     "samples/partial.snapshot.json": "de0be9c6323ff21027622aca541ed61ba0e13a2a20298565b23f5565dfde16be",
     "samples/review.snapshot.json": "588decb6f4e491196fddcfd78fe4734d5bbb0bf7c9f32d30090dae6d266358ca"
   },
-  "walkthrough_updated_date": "2026-10-28",
+  "walkthrough_updated_date": "2026-12-26",
   "platform_limitations": [
     "Windows 10/11 x64 desktop validation is deferred",
     "Windows ARM64 live collection is unsupported"

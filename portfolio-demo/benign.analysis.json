@@ -234,9 +234,9 @@
     ]
   },
   "analysis": {
-    "schema_version": "1.0",
+    "schema_version": "1.1",
     "snapshot_id": "00000000-0000-0000-0000-000000000064",
-    "ruleset_version": "1.0.0",
+    "ruleset_version": "1.1.0",
     "complete": true,
     "findings": [],
     "process_tree": {

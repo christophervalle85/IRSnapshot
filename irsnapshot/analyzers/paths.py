@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 import ntpath
 import re
+import unicodedata
 from typing import Literal
 
 from irsnapshot.models import PathContext
@@ -14,6 +15,8 @@ class PathAssessment:
     normalized_path: str | None
     confidence: Literal["known_root", "conventional_pattern", "unresolved"]
     basis: str
+    # normalized_path with its original letter case, for opening the file.
+    resolved_path: str | None = None
 
 
 @dataclass(frozen=True)
@@ -207,8 +210,7 @@ def _normalize_absolute(path: str) -> tuple[str | None, str | None]:
     issue = _validate_absolute_windows_path(path)
     if issue:
         return None, issue
-    windows_path = path.replace("/", "\\")
-    return ntpath.normcase(ntpath.normpath(windows_path)), None
+    return ntpath.normpath(path.replace("/", "\\")), None
 
 
 def _contains(root: str, path: str) -> bool:
@@ -221,6 +223,7 @@ def _root_matches(context: PathContext, path: str) -> list[_RootMatch]:
         root, issue = _normalize_absolute(known.path)
         if issue or root is None:
             continue
+        root = ntpath.normcase(root)
         if _contains(root, path):
             category: Literal["temp", "appdata", "profile", "other"] = {
                 "temp": "temp",
@@ -273,25 +276,63 @@ def _root_matches(context: PathContext, path: str) -> list[_RootMatch]:
     return matches
 
 
+def expand_path(path: str, context: PathContext, owner_sid: str | None = None) -> str | None:
+    """Remove surrounding quotes and fill in captured variables; None if either is unclear."""
+    unquoted, _ = _strip_paired_quotes(path)
+    if unquoted is None:
+        return None
+    return _expand_variables(unquoted, PathContext.model_validate(context), owner_sid)[0]
+
+
+# Windows treats these as devices in every folder, with or without an extension.
+_DEVICE_NAMES = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"} | {
+    device + number for device in ("COM", "LPT") for number in "0123456789\u00b9\u00b2\u00b3"}
+
+
+def file_path_problem(path: str) -> Literal["no_full_path", "not_local", "unsupported_path"] | None:
+    """Say why a path cannot name one ordinary local file, judging by its text alone."""
+    # U+FFFD stands for a character that could not be saved, so the real name is unknown.
+    if any(unicodedata.category(char) in ("Cc", "Cs") or char == "\ufffd" for char in path):
+        return "unsupported_path"
+    path = path.replace("/", "\\")
+    if path.startswith(("\\\\?\\", "\\\\.\\", "\\??\\", "\\\\??\\")):
+        return "unsupported_path"
+    if path.startswith("\\\\"):
+        return "not_local"
+    if not _DRIVE_ABSOLUTE.match(path):
+        return "no_full_path"
+    for part in path[3:].split("\\"):
+        if part in ("", ".", ".."):
+            continue
+        if (part.endswith((" ", ".")) or any(char in part for char in '<>:"|?*')
+                or part.split(".")[0].rstrip(" ").upper() in _DEVICE_NAMES):
+            return "unsupported_path"
+    return None
+
+
 def classify_path(
-    path: str, context: PathContext, owner_sid: str | None = None
+    path: str, context: PathContext, owner_sid: str | None = None, *, expand: bool = True
 ) -> PathAssessment:
-    """Classify a path using captured endpoint roots and Windows lexical rules."""
+    """Classify a path using captured endpoint roots and Windows lexical rules.
+
+    Set expand to False for a path that is already complete, where % is an ordinary character.
+    """
     context = PathContext.model_validate(context)
     unquoted, issue = _strip_paired_quotes(path)
     if issue:
         return _unknown(issue)
     assert unquoted is not None
 
-    expanded, issue = _expand_variables(unquoted, context, owner_sid)
+    expanded, issue = _expand_variables(unquoted, context, owner_sid) if expand else (unquoted, None)
     if issue:
         return _unknown(issue)
     assert expanded is not None
 
-    normalized, issue = _normalize_absolute(expanded)
+    resolved, issue = _normalize_absolute(expanded)
     if issue:
         return _unknown(issue)
-    assert normalized is not None
+    assert resolved is not None
+    normalized = ntpath.normcase(resolved)
 
     matches = _root_matches(context, normalized)
     if matches:
@@ -312,6 +353,7 @@ def classify_path(
                         f"specificity ({', '.join(categories)}); the lexical "
                         "classification is unresolved."
                     ),
+                    resolved_path=resolved,
                 )
         selected = min(
             contenders,
@@ -325,6 +367,7 @@ def classify_path(
             normalized_path=normalized,
             confidence=selected.confidence,
             basis=selected.basis,
+            resolved_path=resolved,
         )
     return PathAssessment(
         category="other",
@@ -335,4 +378,5 @@ def classify_path(
             "label only denotes a lexical fallback, and no ACL or trust conclusion is "
             "available."
         ),
+        resolved_path=resolved,
     )

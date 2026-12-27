@@ -1,6 +1,7 @@
 """Lazy, narrow Win32 access. DLLs load only from the Windows system directory."""
 import ctypes
 from ctypes import wintypes
+from dataclasses import dataclass
 import platform
 from uuid import UUID
 
@@ -12,6 +13,33 @@ KNOWN_FOLDERS = {
     'startup': 'b97d20bb-f46a-4c97-ba10-5e3608430854',
     'common_startup': '82a5ea35-d9cd-47c5-9629-e15d2f714e6e',
 }
+
+
+INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
+GENERIC_READ = 0x80000000
+FILE_SHARE_ALL = 0x1 | 0x2 | 0x4  # Lets other programs keep reading, writing and deleting the file.
+OPEN_EXISTING = 3
+# Must stay set: the same bit is SECURITY_SQOS_PRESENT, here with the anonymous level.
+FILE_FLAG_OPEN_NO_RECALL = 0x00100000
+FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
+FILE_FLAG_SEQUENTIAL_SCAN = 0x08000000
+SEM_FAILCRITICALERRORS = 0x0001
+
+
+@dataclass(frozen=True)
+class FileInformation:
+    attributes: int
+    size: int
+    write_time: int
+    identity: tuple[int, int]  # Volume serial number and file index.
+
+
+class _ByHandleFileInformation(ctypes.Structure):
+    """BY_HANDLE_FILE_INFORMATION. Every member, FILETIME halves included, is 32 bits."""
+    _fields_ = [(name, ctypes.c_uint32) for name in (
+        'attributes', 'created_low', 'created_high', 'accessed_low', 'accessed_high',
+        'written_low', 'written_high', 'volume', 'size_high', 'size_low', 'links',
+        'index_high', 'index_low')]
 
 
 class NativeWindows:
@@ -156,6 +184,66 @@ class NativeWindows:
     def drive_type(self, root):
         call = self._function('kernel32.dll', 'GetDriveTypeW', [wintypes.LPCWSTR], wintypes.UINT)
         return call(root)
+
+    def hide_error_dialogs(self):
+        """For this thread, return errors such as an empty drive instead of showing a dialog."""
+        call = self._function('kernel32.dll', 'SetThreadErrorMode',
+            [wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)], wintypes.BOOL)
+        if not call(SEM_FAILCRITICALERRORS, None):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    def open_file(self, path):
+        """Open an existing file for reading, without following a link in its last part or fetching cloud data."""
+        call = self._function('kernel32.dll', 'CreateFileW',
+            [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+             wintypes.DWORD, wintypes.HANDLE], wintypes.HANDLE)
+        handle = call(path, GENERIC_READ, FILE_SHARE_ALL, None, OPEN_EXISTING,
+                      FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_OPEN_NO_RECALL | FILE_FLAG_SEQUENTIAL_SCAN, None)
+        if handle is None or handle == INVALID_HANDLE_VALUE:
+            raise ctypes.WinError(ctypes.get_last_error())
+        return handle
+
+    def close_handle(self, handle):
+        self._function('kernel32.dll', 'CloseHandle', [wintypes.HANDLE], wintypes.BOOL)(handle)
+
+    def is_disk_file(self, handle):
+        call = self._function('kernel32.dll', 'GetFileType', [wintypes.HANDLE], wintypes.DWORD)
+        ctypes.set_last_error(0)
+        file_type = call(handle)
+        error = ctypes.get_last_error()
+        if not file_type and error:
+            raise ctypes.WinError(error)
+        return file_type == 1  # FILE_TYPE_DISK
+
+    def file_information(self, handle):
+        call = self._function('kernel32.dll', 'GetFileInformationByHandle',
+            [wintypes.HANDLE, ctypes.POINTER(_ByHandleFileInformation)], wintypes.BOOL)
+        info = _ByHandleFileInformation()
+        if not call(handle, ctypes.byref(info)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return FileInformation(
+            attributes=info.attributes, size=info.size_high << 32 | info.size_low,
+            write_time=info.written_high << 32 | info.written_low,
+            identity=(info.volume, info.index_high << 32 | info.index_low))
+
+    def final_path(self, handle):
+        call = self._function('kernel32.dll', 'GetFinalPathNameByHandleW',
+            [wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD, wintypes.DWORD], wintypes.DWORD)
+        buffer = ctypes.create_unicode_buffer(32768)
+        count = call(handle, buffer, len(buffer), 0)  # Normalized name with a drive letter.
+        if not count or count >= len(buffer):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return buffer.value
+
+    def read_file(self, handle, size):
+        """Return up to size bytes from the current position; empty at the end of the file."""
+        call = self._function('kernel32.dll', 'ReadFile',
+            [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+             ctypes.c_void_p], wintypes.BOOL)
+        buffer, count = ctypes.create_string_buffer(size), wintypes.DWORD()
+        if not call(handle, buffer, size, ctypes.byref(count), None):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return ctypes.string_at(buffer, count.value)
 
     def registry(self):
         import winreg

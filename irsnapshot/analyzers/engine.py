@@ -8,7 +8,9 @@ from irsnapshot.analyzers.network import correlate_network
 from irsnapshot.analyzers.process_tree import build_process_tree
 from irsnapshot.correlation.relationships import correlate_findings
 from irsnapshot.correlation.timeline import build_timeline
-from irsnapshot.models import AnalysisIssue, AnalysisResult, Finding, InvestigationReport, SystemSnapshot
+from irsnapshot.models import (
+    AnalysisIssue, AnalysisResult, Finding, InvestigationReport, SystemSnapshot, summarize_files,
+)
 from irsnapshot.rules import DEFAULT_RULES
 from irsnapshot.rules.base import AnalysisContext, Rule, finding_id
 from irsnapshot.severity import Severity
@@ -71,6 +73,7 @@ def analyze_snapshot(snapshot: SystemSnapshot, rules: Sequence[Rule] = DEFAULT_R
             snapshot_id=snapshot.snapshot_id, ruleset_version=RULESET_VERSION,
             complete=not issues, findings=findings, process_tree=tree, network_links=links,
             finding_context=contexts, timeline=timeline, issues=issues,
+            file_check=summarize_files(snapshot),
         )
         return InvestigationReport(snapshot=snapshot, analysis=analysis).analysis
     except Exception as exc:

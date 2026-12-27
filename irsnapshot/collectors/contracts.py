@@ -2,7 +2,7 @@
 from enum import StrEnum
 from typing import Annotated, Literal
 from pydantic import Field, StrictBool, StrictStr
-from irsnapshot.models import Model, PathContext, TaskAction, TaskTrigger, Text, Timestamp
+from irsnapshot.models import FileReason, Model, NonNegative, PathContext, TaskAction, TaskTrigger, Text, Timestamp
 
 
 class AdapterIssue(Model):
@@ -64,6 +64,15 @@ class RunValue(Model):
 class StartupFile(Model):
     path: StrictStr
     owner_sid: StrictStr | None = None
+
+
+class FileReading(Model):
+    """One attempt to hash a file. No reason means the whole file was read."""
+    reason: FileReason | None = None
+    size: NonNegative | None = None
+    sha256: StrictStr | None = None
+    final_path: StrictStr | None = None
+    exception_type: StrictStr | None = None
 
 
 class WindowsQuery(StrEnum):

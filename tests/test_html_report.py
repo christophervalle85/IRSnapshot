@@ -286,3 +286,206 @@ def test_line_breaks_between_merged_descriptions_are_not_shown_as_codes(snapshot
     report = decoded_report(snapshot_data, encode('Write-Output 1'))
     report.analysis.findings[0].description = 'First reason.\nSecond reason.'
     assert 'First reason.\nSecond reason.' in render_html(report)
+
+
+FORBIDDEN = {'clean', 'safe', 'trusted'}
+
+
+def add_files(data, files, status='ok', issues=()):
+    """Turn sample data into a 1.1 snapshot with these file records."""
+    end = data['finished_at']
+    data['schema_version'] = '1.1'
+    data['files'] = [{'artifact_id': str(UUID(int=9000 + number)), 'observed_at': end, **item}
+                     for number, item in enumerate(files)]
+    data['collector_runs'].append({
+        'collector': 'files', 'status': status, 'started_at': end, 'finished_at': end, 'item_count': len(files),
+        'scope': ['fixture'], 'issues': [{'collector': 'files', 'category': 'unavailable', 'message': text,
+                                          'observed_at': end} for text in issues]})
+    return data
+
+
+def read_file(sources, path='C:\\Example\\app.exe', **fields):
+    return {'source_artifact_ids': sources, 'state': 'read', 'path': path, 'size': 1536, 'sha256': 'ab' * 32, **fields}
+
+
+def unread_file(sources, reason, **fields):
+    return {'source_artifact_ids': sources, 'state': 'not_read', 'reason': reason, **fields}
+
+
+def render(data):
+    from irsnapshot.reporting.html_report import render_html
+    rendered = render_html(report_for(SystemSnapshot.model_validate(data)))
+    document = Document(rendered)
+    assert all(link.startswith('#') and link[1:] in document.ids for link in document.links)
+    assert len(document.ids) == len(set(document.ids))
+    return rendered
+
+
+def section(rendered, name):
+    return rendered.split(f'<section id="{name}">', 1)[1].split('</section>', 1)[0]
+
+
+def text_of(html):
+    return ''.join(Document(html).text)
+
+
+def test_badge_names_each_outcome_and_only_complete_is_green(snapshot_data):
+    from copy import deepcopy
+    everything = [item['artifact_id'] for name in ('processes', 'persistence') for item in snapshot_data[name]]
+    cases = [
+        ([read_file(everything)], 'ok', '<span class="status complete">Investigation complete</span>'),
+        ([read_file(everything), unread_file(everything[:1], 'service_dll')], 'ok',
+         '<span class="status limited">Finished, some checks not run</span>'),
+        ([read_file(everything), unread_file(everything[:1], 'in_use')], 'partial',
+         '<span class="status partial">Partial investigation</span>'),
+    ]
+    for files, status, badge in cases:
+        rendered = render(add_files(deepcopy(snapshot_data), files, status, ['x'] if status != 'ok' else []))
+        summary = section(rendered, 'summary')
+        assert badge in summary and summary.count('class="status ') == 1
+        assert summary.index(badge) < summary.index('Files: 1 read,') < summary.index('class="counts"')
+        assert '<a href="#files">Files</a>' in rendered
+    assert '.limited' not in rendered.split('.complete {', 1)[1].split('}', 1)[0]
+
+
+def test_files_section_shows_read_and_unread_files_with_sources(snapshot_data):
+    process = snapshot_data['processes'][0]['artifact_id']
+    entry = snapshot_data['persistence'][0]
+    entry.update(kind='run_key', source_artifact_id=None)
+    ident = entry['artifact_id']
+    rendered = render(add_files(snapshot_data, [
+        read_file([process, ident], opened_path='C:\\Real\\app.exe'),
+        read_file([ident], 'C:\\Windows\\System32\\CMD.exe', size=1),
+        unread_file([ident], 'too_large', path='C:\\Example\\powershell.exe', size=3 * 1024 ** 3),
+        unread_file([ident], 'com_task'),
+    ], 'partial', ['x']))
+    files = section(rendered, 'files')
+    text = text_of(files)
+    for expected in ('It may not be the file that the program started from.', 'It does not say if the file is good or bad.',
+                     'Complete list of files read · 2 items', 'C:\\Real\\app.exe', '1.5 KiB (1,536 bytes)', '1 byte',
+                     'Not read: the file is larger than the size limit · 1 item', '3.0 GiB (3,221,225,472 bytes)',
+                     'Not read: this scheduled task starts a COM component, not a file · 1 item', 'No path to show.'):
+        assert expected in text
+    assert files.count(f'<code>{"ab" * 32}</code>') == 2
+    assert f'<a href="#artifact-{process}">explorer.exe (PID 400)</a>' in files
+    assert files.count(f'<a href="#artifact-{ident}">{entry["entry_name"]} (run key)</a>') == 4
+    # The note is about a file that was read, so an unread launcher does not get it.
+    assert files.count('Only the launcher was checked. What it runs was not.') == 1
+    assert text.index('CMD.exe') < text.index('Only the launcher') < text.index('Files not read')
+    # Reasons that leave the check incomplete come before documented limits.
+    assert text.index('larger than the size limit') < text.index('COM component')
+    assert '<details id="artifact-00000000-0000-0000-0000-000000002328">' in section(rendered, 'raw')
+    assert 'files · 4 items' in text_of(section(rendered, 'raw'))
+
+
+def test_every_reason_is_explained_in_the_files_section(snapshot_data):
+    from typing import get_args
+    from irsnapshot.models import FileReason
+    from irsnapshot.reporting.coverage import REASON_TEXT
+    source = [snapshot_data['processes'][0]['artifact_id']]
+    files = section(render(add_files(snapshot_data, [unread_file(source, reason) for reason in get_args(FileReason)],
+                                    'partial', ['Some files were not read.'])), 'files')
+    text = text_of(files)
+    assert all(REASON_TEXT[reason].rstrip('.') + ' · 1 item' in text for reason in get_args(FileReason))
+    assert 'No files were read.' in text and 'SHA-256</dt>' not in files
+    assert not FORBIDDEN & set(text.lower().replace('.', ' ').split())
+
+
+def test_files_section_says_all_was_read_only_when_it_was(snapshot_data):
+    from copy import deepcopy
+    everything = [item['artifact_id'] for name in ('processes', 'persistence') for item in snapshot_data[name]]
+    cases = [([read_file(everything)], 'Every file on record was read.'),
+             ([], 'but the check did not reach'),
+             ([read_file(everything[:1])], 'but the check did not reach')]
+    for files, expected in cases:
+        text = text_of(section(render(add_files(deepcopy(snapshot_data), files)), 'files'))
+        assert expected in text
+        assert ('Every file on record was read.' in text) == (expected == 'Every file on record was read.')
+    for name in ('processes', 'persistence', 'network'):
+        snapshot_data[name] = []
+        next(run for run in snapshot_data['collector_runs'] if run['collector'] == name)['item_count'] = 0
+    text = text_of(section(render(add_files(snapshot_data, [])), 'files'))
+    assert 'No files on record.' in text and 'was read.' not in text
+
+
+def test_launcher_is_recognized_by_the_path_that_was_opened(snapshot_data):
+    source = [snapshot_data['processes'][0]['artifact_id']]
+    files = section(render(add_files(snapshot_data, [read_file(
+        source, 'C:\\Windows\\POWERS~1.EXE', opened_path='C:\\Windows\\powershell.exe')])), 'files')
+    assert 'Only the launcher was checked.' in files
+
+
+def test_source_links_lead_to_a_named_row(snapshot_data):
+    process = snapshot_data['processes'][0]
+    raw = section(render(snapshot_data), 'raw')
+    assert f'{process["artifact_id"]} · {process["name"]} (PID {process["pid"]})</summary>' in raw
+
+
+def test_a_file_with_many_sources_folds_the_rest(snapshot_data, process_factory):
+    snapshot_data['processes'] = [process_factory(number, name='svchost.exe').model_dump(mode='json') for number in range(150)]
+    next(run for run in snapshot_data['collector_runs'] if run['collector'] == 'processes')['item_count'] = 150
+    sources = [item['artifact_id'] for item in snapshot_data['processes']]
+    files = section(render(add_files(snapshot_data, [read_file(sources), read_file(sources[:5], 'C:\\five.exe')])), 'files')
+    first, rest = files.split('<details><summary>145 more sources</summary>')
+    assert first.count('svchost.exe (PID') == 5
+    assert rest.split('</details>', 1)[0].count('svchost.exe (PID') == 145
+    assert files.count('more sources') == 1
+
+
+def test_file_paths_and_source_names_stay_inert(snapshot_data):
+    payload = 'C:\\<script>alert(1)</script>"><a href="https://evil.invalid">{{ 7*7 }}\u202e\x00'
+    snapshot_data['processes'][0]['name'] = payload
+    snapshot_data['persistence'][0]['entry_name'] = payload
+    sources = [snapshot_data['processes'][0]['artifact_id'], snapshot_data['persistence'][0]['artifact_id']]
+    rendered = render(add_files(snapshot_data, [
+        read_file(sources, payload, opened_path=payload + '2'), unread_file(sources, 'link', path=payload + '3')]))
+    assert '<script' not in rendered and 'href="https' not in rendered
+    assert '\u202e' not in rendered and '\x00' not in rendered
+    assert text_of(section(rendered, 'files')).count(
+        '<script>alert(1)</script>"><a href="https://evil.invalid">{{ 7*7 }}\\u202e\\x00') == 7
+
+
+@pytest.mark.parametrize('state,expected', [
+    ('skipped', 'Files were not checked because this step was skipped by request. No SHA-256 was recorded.'),
+    ('failed', 'Files could not be checked. No SHA-256 was recorded.'),
+    ('not_captured', 'This snapshot was made before file checks existed. No SHA-256 was recorded.'),
+])
+def test_unchecked_files_say_why_instead_of_showing_an_empty_list(snapshot_data, state, expected):
+    if state != 'not_captured':
+        add_files(snapshot_data, [], state, ['x'])
+    snapshot_data['processes'][0].update(name='powershell.exe', executable='C:\\Example\\powershell.exe',
+                                         command_line=['powershell.exe', '-EncodedCommand', encode('Write-Output 1')])
+    rendered = render(snapshot_data)
+    files = section(rendered, 'files')
+    assert expected in text_of(files)
+    assert not {'details', 'table', 'article', 'h3'} & set(Document(files).tags)
+    assert ('Source status: ' in text_of(files)) == (state != 'not_captured')
+    assert f'<dt>SHA-256 (file at this path)</dt><dd>{expected}</dd>' in section(rendered, 'processes')
+    raw = text_of(section(rendered, 'raw'))
+    assert ('files · not captured' if state == 'not_captured' else 'files · 0 items') in raw
+
+
+def test_process_details_show_the_hash_or_the_reason(snapshot_data):
+    from copy import deepcopy
+    snapshot_data['processes'][0].update(name='powershell.exe', executable='C:\\Example\\powershell.exe',
+                                         command_line=['powershell.exe', '-EncodedCommand', encode('Write-Output 1')])
+    process = [snapshot_data['processes'][0]['artifact_id']]
+    other = [snapshot_data['persistence'][0]['artifact_id']]
+    label = '<dt>SHA-256 (file at this path)</dt><dd>'
+    for record, expected in [
+        (read_file(process, 'C:\\Example\\powershell.exe'),
+         f'<code>{"ab" * 32}</code><br>Only the launcher was checked. What it runs was not.</dd>'),
+        (read_file(process, opened_path='D:\\x.exe'), f'<code>{"ab" * 32}</code><br>Opened path: <code>D:\\x.exe</code></dd>'),
+        (unread_file(process, 'not_found', path='C:\\Example\\powershell.exe'),
+         'Not read: there was no file at this path during collection.</dd>'),
+        (read_file(other), 'Not reached: the file check has no record for this process.</dd>'),
+    ]:
+        assert label + expected in section(render(add_files(deepcopy(snapshot_data), [record])), 'processes')
+
+
+def test_report_with_files_passes_the_release_document_checks(snapshot_data, tmp_path):
+    import runpy
+    sources = [snapshot_data['processes'][0]['artifact_id']]
+    path = tmp_path / 'report.html'
+    path.write_text(render(add_files(snapshot_data, [read_file(sources), unread_file(sources, 'no_path')])), encoding='utf-8')
+    runpy.run_path(str(ROOT / 'scripts' / 'verify_install.py'))['validate_html'](path)

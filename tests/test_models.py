@@ -310,7 +310,7 @@ def test_severity_has_analyst_order():
 def report_data(snapshot_data):
     return {"snapshot": snapshot_data, "analysis": {
         "snapshot_id": snapshot_data["snapshot_id"], "ruleset_version": "1.0",
-        "complete": True, "process_tree": {"nodes": [{
+        "complete": True, "file_check": {"state": "not_captured"}, "process_tree": {"nodes": [{
             "process_id": str(UUID(int=2)), "parent_status": "missing"}], "root_ids": [str(UUID(int=2))]}}}
 
 
@@ -360,6 +360,7 @@ def test_analysis_saved_with_schema_1_0_still_validates(snapshot_data):
     process_id = snapshot_data["processes"][0]["artifact_id"]
     data = report_data(snapshot_data)
     data["analysis"]["schema_version"] = "1.0"
+    del data["analysis"]["file_check"]
     data["analysis"]["findings"] = [{"finding_id": str(UUID(int=20)), "rule_id": "TEST-001",
         "title": "Synthetic", "severity": "low", "description": "Fixture review reason",
         "artifact_ids": [process_id], "pids": [400], "evidence": [{
@@ -375,7 +376,7 @@ def test_analysis_and_snapshot_schema_versions(snapshot_data):
 
     data = report_data(snapshot_data)
     report = InvestigationReport.model_validate(data)
-    assert (report.snapshot.schema_version, report.analysis.schema_version) == ("1.0", "1.1")
-    data["analysis"]["schema_version"] = "1.2"
+    assert (report.snapshot.schema_version, report.analysis.schema_version) == ("1.0", "1.2")
+    data["analysis"]["schema_version"] = "1.3"
     with pytest.raises(ValidationError):
         InvestigationReport.model_validate(data)

@@ -1,10 +1,13 @@
 """Literal, control-safe console evidence with explicit collection coverage."""
+from collections import Counter
 import json
 
 from rich.console import Console
 from rich.text import Text
 
 from irsnapshot.models import InvestigationReport
+from irsnapshot.reporting.coverage import (FILES_NOTE, REASON_TEXT, SHOWN_SOURCES, coverage_text, launcher_note,
+                                           reason_counts, size_text, source_label, unchecked_text)
 from irsnapshot.reporting.process_tree import MarkedText, render_process_tree, safe_text
 from irsnapshot.severity import Severity
 
@@ -43,6 +46,7 @@ def render_console(report: InvestigationReport, console: Console) -> None:
         line(f'Host: {system.hostname or "unavailable"} | Windows: {system.windows_version or "unavailable"} | Architecture: {system.architecture or "unavailable"}')
         line(f'Collector identity: {system.collector_username or "unavailable"}; SID: {system.collector_sid or "unavailable"}; elevated: {system.elevated}')
     line('Collection coverage')
+    line(f'  {coverage_text(analysis.file_check)}')
     for run in sorted(snapshot.collector_runs, key=lambda run: run.collector.value):
         line(f'  {run.collector.value}: {run.status.value}; {run.item_count} items; scope: {json.dumps(run.scope, ensure_ascii=False)}')
         for issue in sorted(run.issues, key=lambda item: (item.observed_at, item.category, item.field or '', item.message)):
@@ -107,6 +111,30 @@ def render_console(report: InvestigationReport, console: Console) -> None:
     for ident in sorted(connections.keys() - linked, key=lambda item: item.int):
         line(f'  {ident}: ownership association unavailable')
     line(f'Persistence inventory: {len(snapshot.persistence)} entries; {len(snapshot.scheduled_tasks)} scheduled tasks; {len(snapshot.services)} services')
+    line('Files')
+    unchecked = unchecked_text(analysis.file_check)
+    line(f'  {unchecked or FILES_NOTE}')
+    if not unchecked:
+        sources = {item.artifact_id: item for item in [*snapshot.processes, *snapshot.persistence]}
+        listed = [item for item in snapshot.files or [] if item.path is not None]
+        read = [item for item in listed if item.state == 'read']
+        if not read:
+            line('  No files were read.')
+        for item in read + [item for item in listed if item.state != 'read']:
+            line(f'  Path: {item.path}')
+            if item.opened_path is not None:
+                line(f'    Opened path: {item.opened_path}')
+            line(f'    SHA-256: {item.sha256}' if item.reason is None else f'    {REASON_TEXT[item.reason]}')
+            if item.size is not None:
+                line(f'    Size: {size_text(item.size)}')
+            shown = ', '.join(source_label(sources[ident]) for ident in item.source_artifact_ids[:SHOWN_SOURCES])
+            more = len(item.source_artifact_ids) - SHOWN_SOURCES
+            line(f'    Sources: {shown}' + (f' and {more} more' if more > 0 else ''))
+            if item.state == 'read' and (note := launcher_note(item.opened_path or item.path)):
+                line(f'    {note}')
+        without_path = Counter(item.reason for item in snapshot.files or [] if item.path is None)
+        if without_path:
+            line(f'  Not read, no path to show: {reason_counts(without_path)}')
     line('Factual timeline (UTC; reported times and observed collection boundaries)')
     for event in analysis.timeline:
         line(f'  {event.timestamp.isoformat()} [{event.basis}] {event.kind}: {event.description}')

@@ -76,7 +76,9 @@ def _install_collectors(monkeypatch, overrides=None):
         if name == CollectorName.SYSTEM:
             behavior = lambda context: _system(context)
         elif name == CollectorName.PERSISTENCE:
-            behavior = lambda context, services, tasks: _result(context, name)
+            behavior = lambda context, services, tasks: _result(context, CollectorName.PERSISTENCE)
+        elif name == CollectorName.FILES:
+            behavior = lambda context, processes, persistence, tasks: _result(context, CollectorName.FILES)
         else:
             behavior = lambda context, _name=name: _result(context, _name)
         behavior = overrides.get(name, behavior)
@@ -87,7 +89,7 @@ def _install_collectors(monkeypatch, overrides=None):
     return calls
 
 
-def test_seven_runs_and_system_context_reach_later_collectors(monkeypatch):
+def test_every_run_and_system_context_reach_later_collectors(monkeypatch):
     observed = {}
     def processes(context):
         observed["path"] = context.path_context.known_paths[0].path
@@ -100,7 +102,7 @@ def test_seven_runs_and_system_context_reach_later_collectors(monkeypatch):
 
     assert context.windows.checked
     assert calls == list(CollectorName)
-    assert [run.status for run in snapshot.collector_runs] == [CollectionStatus.OK] * 7
+    assert [run.status for run in snapshot.collector_runs] == [CollectionStatus.OK] * 8
     assert snapshot.system.hostname == "host"
     assert observed == {"path": "C:\\Users\\alice", "sid": "S-1-5-21-1"}
     assert snapshot.path_context.known_paths[0].owner_sid == "S-1-5-21-1"
@@ -266,10 +268,10 @@ def test_keyboard_interrupt_propagates_without_later_sources(monkeypatch):
 
 
 def test_real_collectors_integrate_through_typed_adapter_and_round_trip(tmp_path, monkeypatch):
-    """Catch broken interfaces between the seven real normalizers and snapshot model."""
+    """Catch broken interfaces between the eight real collectors and snapshot model."""
     from irsnapshot.analyzers.engine import analyze_snapshot
     from irsnapshot.collectors.contracts import (
-        RunResponse, RunValue, ShortcutRecord, ShortcutsResponse, StartupFile,
+        FileReading, RunResponse, RunValue, ShortcutRecord, ShortcutsResponse, StartupFile,
         StartupResponse, SystemReading, TaskRecord, TasksResponse, UserRecord,
         UsersResponse, WindowsQuery,
     )
@@ -317,6 +319,8 @@ def test_real_collectors_integrate_through_typed_adapter_and_round_trip(tmp_path
                 location="HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
                 entry_name="Example", command='"C:\\Program Files\\Example\\example.exe"',
                 owner_sid=owner_sid, registry_view="64", registry_value_type="REG_SZ")])
+        def read_file(self, path, *, max_bytes, stop):
+            return FileReading(size=4, sha256="ab" * 32, final_path=path)
         def startup_files(self, path_context):
             assert path_context.known_paths[0].owner_sid == "S-1-5-21-1"
             return StartupResponse(items=[StartupFile(
@@ -334,14 +338,14 @@ def test_real_collectors_integrate_through_typed_adapter_and_round_trip(tmp_path
             return ShortcutsResponse(items=[ShortcutRecord(
                 path=inputs.paths[0], target_path="C:\\Program Files\\Example\\example.exe")])
 
-    counter = iter(range(100, 120))
+    counter = iter(range(100, 140))
     context = CollectionContext(snapshot_id=UUID(int=1), clock=Clock(),
                                 id_factory=lambda: UUID(int=next(counter)),
                                 windows=TypedAdapter())
     snapshot = collect_snapshot(context)
 
     assert all(run.status == CollectionStatus.OK for run in snapshot.collector_runs)
-    assert len(snapshot.collector_runs) == 7
+    assert len(snapshot.collector_runs) == 8
     assert [entry.kind for entry in snapshot.persistence] == [
         "run_key", "startup_folder", "service", "scheduled_task"]
     service_projection = next(item for item in snapshot.persistence if item.kind == "service")
@@ -349,24 +353,29 @@ def test_real_collectors_integrate_through_typed_adapter_and_round_trip(tmp_path
     assert service_projection.source_artifact_id == snapshot.services[0].artifact_id
     assert task_projection.source_artifact_id == snapshot.scheduled_tasks[0].artifact_id
     assert task_projection.action_index == 0
+    assert {item.path: len(item.source_artifact_ids) for item in snapshot.files} == {
+        "C:\\Program Files\\Example\\example.exe": 3,  # Process, Run key and shortcut target.
+        "C:\\Program Files\\Example\\svc.exe": 1, "C:\\Program Files\\Example\\task.exe": 1,
+        "C:\\Users\\alice\\Startup\\Example.lnk": 1}
+    assert all(item.state == "read" for item in snapshot.files)
     destination = tmp_path / "integrated.snapshot.json"
     write_snapshot(snapshot, destination)
     restored = load_snapshot(destination)
     assert restored.snapshot_id == snapshot.snapshot_id
     assert analyze_snapshot(restored).snapshot_id == snapshot.snapshot_id
 
-    # Exercise the full workflow through the same seven actual normalizers.
+    # Exercise the full workflow through the same eight actual collectors.
     import irsnapshot.investigation as investigation
     from irsnapshot.models import InvestigationReport
-    workflow_ids = iter(range(100, 120))
+    workflow_ids = iter(range(100, 140))
     workflow_context = CollectionContext(snapshot_id=UUID(int=2), clock=Clock(),
                                         id_factory=lambda: UUID(int=next(workflow_ids)),
                                         windows=TypedAdapter())
-    monkeypatch.setattr(investigation, 'collect_snapshot', lambda: collect_snapshot(workflow_context))
+    monkeypatch.setattr(investigation, 'collect_snapshot', lambda **options: collect_snapshot(workflow_context, **options))
     output = tmp_path / 'full-investigation'
     report = investigation.run_investigation(output)
     assert all(run.status == CollectionStatus.OK for run in report.snapshot.collector_runs)
-    assert len(report.snapshot.collector_runs) == 7
+    assert len(report.snapshot.collector_runs) == 8
     assert load_snapshot(output / 'snapshot.json') == report.snapshot
     assert InvestigationReport.model_validate_json((output / 'analysis.json').read_bytes()) == report
     assert 'example-host' in (output / 'report.html').read_text()
@@ -589,3 +598,188 @@ def test_startup_folder_with_an_invalid_unicode_path_is_still_read(monkeypatch, 
     for name in (CollectorName.SYSTEM, CollectorName.PERSISTENCE):
         assert [issue.category for issue in _runs(snapshot)[name].issues] == ["invalid_data"]
     write_snapshot(snapshot, tmp_path / "snapshot.json")
+
+
+def _file_adapter(**answers):
+    from irsnapshot.collectors.contracts import FileReading
+    adapter = Adapter()
+    adapter.opened = []
+    def read_file(path, *, max_bytes, stop):
+        adapter.opened.append(path)
+        return answers.get("reading") or FileReading(size=1, sha256="0" * 64, final_path=path)
+    adapter.read_file = read_file
+    return adapter
+
+
+def _one_process(executable):
+    return lambda context: _timed_result(context, CollectorName.PROCESSES, lambda: [
+        _process_item(context, 90, executable=executable)])
+
+
+def test_files_are_read_after_every_other_source(monkeypatch):
+    from irsnapshot.collectors.files import collect as collect_files
+    adapter, order = _file_adapter(), []
+    calls = _install_collectors(monkeypatch, {
+        CollectorName.PROCESSES: _one_process("C:\\Tool.exe"),
+        CollectorName.FILES: lambda *args: (order.extend(calls), collect_files(*args))[1]})
+
+    snapshot = collect_snapshot(_context(adapter))
+
+    assert order == list(CollectorName) and adapter.opened == ["C:\\Tool.exe"]
+    assert [(item.path, item.sha256) for item in snapshot.files] == [("C:\\Tool.exe", "0" * 64)]
+    assert _runs(snapshot)[CollectorName.FILES].status == CollectionStatus.OK
+
+
+def test_skipping_the_file_check_opens_nothing_and_is_recorded(monkeypatch, tmp_path):
+    from irsnapshot.storage import load_snapshot, write_snapshot
+    adapter = _file_adapter()
+    calls = _install_collectors(monkeypatch, {CollectorName.PROCESSES: _one_process("C:\\Tool.exe")})
+
+    snapshot = collect_snapshot(_context(adapter), check_files=False)
+
+    assert CollectorName.FILES not in calls and adapter.opened == []
+    assert snapshot.files == []
+    assert _runs(snapshot)[CollectorName.FILES].status == CollectionStatus.SKIPPED
+    write_snapshot(snapshot, tmp_path / "snapshot.json")
+    assert load_snapshot(tmp_path / "snapshot.json") == snapshot
+
+
+def test_failed_source_limits_file_coverage(monkeypatch):
+    from irsnapshot.collectors.files import collect as collect_files
+    def services(context):
+        return _result(context, CollectorName.SERVICES, status=CollectionStatus.FAILED)
+    _install_collectors(monkeypatch, {
+        CollectorName.PROCESSES: _one_process("C:\\Tool.exe"), CollectorName.SERVICES: services,
+        CollectorName.FILES: collect_files})
+
+    snapshot = collect_snapshot(_context(_file_adapter()))
+
+    run = _runs(snapshot)[CollectorName.FILES]
+    assert (run.status, len(snapshot.files)) == (CollectionStatus.PARTIAL, 1)
+    assert [issue.message for issue in run.issues] == ["File coverage limited by missing services collection."]
+
+
+def test_no_files_because_the_sources_failed_is_not_a_finished_check(monkeypatch):
+    from irsnapshot.collectors.files import collect as collect_files
+    def broken(*args):
+        raise RuntimeError("unavailable")
+    _install_collectors(monkeypatch, {CollectorName.PROCESSES: broken, CollectorName.FILES: collect_files})
+
+    snapshot = collect_snapshot(_context(_file_adapter()))
+
+    run = _runs(snapshot)[CollectorName.FILES]
+    assert run.status == CollectionStatus.FAILED and "processes" in run.issues[0].message
+
+
+def test_broken_file_records_lose_only_the_file_evidence(monkeypatch):
+    from irsnapshot.models import FileArtifact
+    def files(context, processes, persistence, tasks):
+        return _timed_result(context, CollectorName.FILES, lambda: [FileArtifact(
+            artifact_id=UUID(int=95), observed_at=context.clock(), source_artifact_ids=[UUID(int=999)],
+            state="not_read", reason="link")])
+    _install_collectors(monkeypatch, {CollectorName.PROCESSES: _one_process("C:\\Tool.exe"), CollectorName.FILES: files})
+
+    snapshot = collect_snapshot(_context())
+
+    assert snapshot.files == [] and len(snapshot.processes) == 1
+    assert _runs(snapshot)[CollectorName.FILES].status == CollectionStatus.FAILED
+
+
+def test_hung_and_huge_files_still_save_a_snapshot(monkeypatch, tmp_path):
+    from threading import Event
+    import irsnapshot.collectors.files as files
+    from irsnapshot.collectors.contracts import FileReading
+    from irsnapshot.storage import load_snapshot, write_snapshot
+    release, adapter = Event(), Adapter()
+    def read_file(path, *, max_bytes, stop):
+        if path == "C:\\hung.exe":
+            release.wait(20)
+        return FileReading(reason="too_large", size=1024 ** 4, final_path=path)
+    adapter.read_file = read_file
+    real_collect = files.collect
+    _install_collectors(monkeypatch, {
+        CollectorName.PROCESSES: lambda context: _timed_result(context, CollectorName.PROCESSES, lambda: [
+            _process_item(context, 90, executable="C:\\hung.exe"), _process_item(context, 91, executable="C:\\huge.exe"),
+            _process_item(context, 92, executable="C:\\bad\ud800.exe")]),
+        CollectorName.FILES: lambda *args: real_collect(*args, files.FileLimits(file_seconds=0.1))})
+
+    snapshot = collect_snapshot(_context(adapter))
+    write_snapshot(snapshot, tmp_path / "snapshot.json")
+    release.set()
+
+    saved = load_snapshot(tmp_path / "snapshot.json")
+    assert {item.path: (item.reason, item.size) for item in saved.files} == {
+        "C:\\hung.exe": ("timed_out", None), "C:\\huge.exe": ("too_large", 1024 ** 4),
+        "C:\\bad\ufffd.exe": ("unsupported_path", None)}
+
+
+def test_opened_path_that_is_not_valid_unicode_is_replaced(monkeypatch, tmp_path):
+    from irsnapshot.collectors.contracts import FileReading
+    from irsnapshot.collectors.files import collect as collect_files
+    from irsnapshot.storage import write_snapshot
+    adapter = _file_adapter(reading=FileReading(size=1, sha256="0" * 64, final_path="C:\\long\ud800.exe"))
+    _install_collectors(monkeypatch, {CollectorName.PROCESSES: _one_process("C:\\LONG~1.EXE"),
+                                     CollectorName.FILES: collect_files})
+
+    snapshot = collect_snapshot(_context(adapter))
+
+    assert snapshot.files[0].opened_path == "C:\\long\ufffd.exe"
+    write_snapshot(snapshot, tmp_path / "snapshot.json")
+
+
+def test_file_results_are_left_out_when_the_snapshot_would_be_too_large(monkeypatch, tmp_path):
+    from irsnapshot import storage
+    from irsnapshot.collectors.files import collect as collect_files
+    def install():
+        _install_collectors(monkeypatch, {
+            CollectorName.PROCESSES: lambda context: _timed_result(context, CollectorName.PROCESSES, lambda: [
+                _process_item(context, number, executable=f"C:\\{number}.exe") for number in range(90, 130)]),
+            CollectorName.FILES: collect_files})
+    install()
+    complete = collect_snapshot(_context(_file_adapter()))
+    size = len(storage.snapshot_payload(complete))
+    assert len(complete.files) == 40
+
+    # Exactly the saved size is allowed; one byte less is not.
+    monkeypatch.setattr(storage, "MAX_SNAPSHOT_BYTES", size)
+    install()
+    assert len(collect_snapshot(_context(_file_adapter())).files) == 40
+    monkeypatch.setattr(storage, "MAX_SNAPSHOT_BYTES", size - 1)
+    install()
+    snapshot = collect_snapshot(_context(_file_adapter()))
+    storage.write_snapshot(snapshot, tmp_path / "snapshot.json")
+
+    saved = storage.load_snapshot(tmp_path / "snapshot.json")
+    run = _runs(saved)[CollectorName.FILES]
+    assert (saved.files, run.status, run.item_count) == ([], CollectionStatus.FAILED, 0)
+    assert [issue.message for issue in run.issues] == [
+        "File results were left out because the snapshot would be too large to save."]
+    assert saved.model_dump(exclude={"files", "collector_runs"}) == complete.model_dump(
+        exclude={"files", "collector_runs"})
+    assert saved.collector_runs[:-1] == complete.collector_runs[:-1]
+
+
+def test_snapshot_too_large_without_files_is_still_refused(monkeypatch, tmp_path):
+    from irsnapshot import storage
+    from irsnapshot.collectors.files import collect as collect_files
+    monkeypatch.setattr(storage, "MAX_SNAPSHOT_BYTES", 100)
+    _install_collectors(monkeypatch, {CollectorName.PROCESSES: _one_process("C:\\Tool.exe"),
+                                     CollectorName.FILES: collect_files})
+    snapshot = collect_snapshot(_context(_file_adapter()))
+    with pytest.raises(storage.SnapshotValidationError, match="size limit"):
+        storage.write_snapshot(snapshot, tmp_path / "snapshot.json")
+    assert not list(tmp_path.iterdir())
+
+
+def test_ok_run_with_an_incomplete_file_loses_only_the_file_evidence(monkeypatch):
+    from irsnapshot.models import FileArtifact
+    def files(context, processes, persistence, tasks):
+        return _timed_result(context, CollectorName.FILES, lambda: [FileArtifact(
+            artifact_id=UUID(int=95), observed_at=context.clock(), source_artifact_ids=[processes[0].artifact_id],
+            state="not_read", reason="in_use")])
+    _install_collectors(monkeypatch, {CollectorName.PROCESSES: _one_process("C:\\Tool.exe"), CollectorName.FILES: files})
+
+    snapshot = collect_snapshot(_context())
+
+    assert snapshot.files == [] and len(snapshot.processes) == 1
+    assert _runs(snapshot)[CollectorName.FILES].status == CollectionStatus.FAILED

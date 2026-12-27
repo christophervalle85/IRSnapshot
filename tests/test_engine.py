@@ -31,7 +31,7 @@ def test_all_defaults_and_benign_result(snapshot_data):
     before = snapshot.model_dump_json()
     result = analyze(snapshot)
     assert result.complete and result.findings == [] and result.ruleset_version == '1.1.0'
-    assert result.schema_version == '1.1'
+    assert result.schema_version == '1.2'
     assert len(result.process_tree.nodes) == len(snapshot.processes)
     assert len(result.network_links) == len(snapshot.network)
     assert result.timeline

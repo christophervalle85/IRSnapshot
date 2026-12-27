@@ -1,0 +1,151 @@
+"""Shared wording for what the file check covered, and what it did not."""
+from collections.abc import Mapping
+import ntpath
+from typing import Literal
+
+from irsnapshot.models import (CollectionStatus, FileCheckSummary, FileReason, InvestigationReport,
+                               PersistenceArtifact, ProcessArtifact)
+
+FILE_CHECK_WARNING = (
+    'Program files will be read to record their SHA-256. This can make antivirus software remove '
+    'a file or upload it. To avoid that, use --skip-file-check.')
+LAUNCHER_NOTE = 'Only the launcher was checked. What it runs was not.'
+FILES_NOTE = (
+    'Each entry is the file found at this path during collection. It may not be the file that the '
+    'program started from. A SHA-256 identifies a file. It does not say if the file is good or bad.')
+
+# More sources than this are cut (console) or folded (HTML), so one common file stays readable.
+SHOWN_SOURCES = 5
+
+_LAUNCHERS = {'rundll32', 'regsvr32', 'mshta', 'msiexec', 'cmd', 'powershell', 'pwsh', 'wscript',
+              'cscript', 'svchost', 'dllhost', 'taskhostw'}
+
+# One explanation per reason, for a single file. Documented limits come first, then the reasons
+# that leave the check incomplete. The HTML report lists them from the end.
+REASON_TEXT: dict[FileReason, str] = {
+    'no_path': 'Not read: Windows gave no path for this process.',
+    'com_task': 'Not read: this scheduled task starts a COM component, not a file.',
+    'service_dll': 'Not read: the DLL that this service runs is not checked.',
+    'no_full_path': 'Not read: the full path is not known.',
+    'unclear_command': 'Not read: the command does not show clearly which file it starts.',
+    'unsupported_path': 'Not read: this kind of path or file name is not supported.',
+    'not_local': 'Not read: the file is on a network drive or a drive that is not available.',
+    'link': 'Not read: the path goes through a link.',
+    'cloud_only': 'Not read: the contents are stored online, not on this PC.',
+    'not_a_file': 'Not read: this is a folder or a device.',
+    'not_found': 'Not read: there was no file at this path during collection.',
+    'path_too_long': 'Not read: the path is too long, or too much path text was collected.',
+    'too_large': 'Not read: the file is larger than the size limit.',
+    'access_denied': 'Not read: access was denied.',
+    'in_use': 'Not read: another program was using the file.',
+    'read_error': 'Not read: Windows reported an error.',
+    'blocked_by_antivirus': 'Not read: antivirus software blocked the file.',
+    'changed': 'Not read completely: the file changed while it was being read.',
+    'timed_out': 'Not read completely: reading took too long.',
+    'time_limit': 'Not read: the time limit for all files was reached.',
+}
+
+# What to say instead of a file list when there is none.
+UNCHECKED_TEXT = {
+    'skipped': 'Files were not checked because this step was skipped by request. No SHA-256 was recorded.',
+    'failed': 'Files could not be checked. No SHA-256 was recorded.',
+    'not_captured': 'This snapshot was made before file checks existed. No SHA-256 was recorded.',
+}
+
+# Wording after a count, for one file and for several.
+_COUNTED: dict[FileReason, tuple[str, str]] = {
+    'no_path': ('process without a path', 'processes without a path'),
+    'com_task': ('COM task', 'COM tasks'),
+    'service_dll': ('service DLL', 'service DLLs'),
+    'no_full_path': ('without a full path', 'without a full path'),
+    'unclear_command': ('unclear command', 'unclear commands'),
+    'unsupported_path': ('unsupported path', 'unsupported paths'),
+    'not_local': ('not on a local drive', 'not on a local drive'),
+    'link': ('link', 'links'),
+    'cloud_only': ('stored online only', 'stored online only'),
+    'not_a_file': ('folder or device', 'folders or devices'),
+    'not_found': ('not found', 'not found'),
+    'path_too_long': ('path too long', 'paths too long'),
+    'too_large': ('too large', 'too large'),
+    'access_denied': ('access denied', 'access denied'),
+    'in_use': ('in use', 'in use'),
+    'read_error': ('read error', 'read errors'),
+    'blocked_by_antivirus': ('blocked by antivirus', 'blocked by antivirus'),
+    'changed': ('changed while reading', 'changed while reading'),
+    'timed_out': ('timed out', 'timed out'),
+    'time_limit': ('time limit', 'time limit'),
+}
+
+
+def reason_counts(reasons: Mapping[FileReason, int]) -> str:
+    """List the reasons with their counts, the most common first."""
+    ordered = sorted(reasons.items(), key=lambda item: (-item[1], item[0]))
+    return ', '.join(f'{count} {_COUNTED[reason][count > 1]}' for reason, count in ordered)
+
+
+def coverage_text(summary: FileCheckSummary | None) -> str:
+    """Describe the file check in one line. None means the analysis predates it."""
+    if summary is None or summary.state == 'not_captured':
+        return 'Files: this snapshot was made before file checks existed.'
+    if summary.state == 'skipped':
+        return 'Files: not checked, skipped by request.'
+    if summary.state == 'failed':
+        return 'Files: could not be checked.'
+    text = f'Files: {summary.read} read, {summary.not_read} not read'
+    if summary.reasons:
+        text += f' ({reason_counts(summary.reasons)})'
+    text += '.'
+    if summary.sources_not_reached:
+        text += f' {not_reached_text(summary)} not reached.'
+    return text
+
+
+def not_reached_text(summary: FileCheckSummary) -> str:
+    missed = summary.sources_not_reached
+    return f'{missed} ' + ('process or startup entry' if missed == 1 else 'processes or startup entries')
+
+
+def nothing_unread_text(summary: FileCheckSummary) -> str:
+    """What to say when no file is recorded as unread, which is not always good news."""
+    if summary.sources_not_reached:
+        return f'No unread files on record, but the check did not reach {not_reached_text(summary)}.'
+    return 'Every file on record was read.' if summary.read else 'No files on record.'
+
+
+def report_outcome(report: InvestigationReport) -> Literal['partial', 'limited', 'complete']:
+    """partial: something failed. limited: finished, but some checks were not run."""
+    if not report.analysis.complete or any(run.status != CollectionStatus.OK for run in report.snapshot.collector_runs):
+        return 'partial'
+    files = report.analysis.file_check
+    if (files is None or files.state != 'checked' or not files.read or files.not_read
+            or files.sources_not_reached):
+        return 'limited'
+    return 'complete'
+
+
+def launcher_note(path: str | None) -> str | None:
+    """Return a note when the file only starts other code, so its own hash says little."""
+    name = ntpath.basename((path or '').strip('"')).lower().removesuffix('.exe')
+    return LAUNCHER_NOTE if name in _LAUNCHERS else None
+
+
+def unchecked_text(summary: FileCheckSummary | None) -> str | None:
+    """Explain why there is no file list, or None when files were checked."""
+    return UNCHECKED_TEXT.get('not_captured' if summary is None else summary.state)
+
+
+def source_label(source: ProcessArtifact | PersistenceArtifact) -> str:
+    """Name the process or startup entry that points to a file."""
+    if isinstance(source, ProcessArtifact):
+        return f'{source.name or "unknown"} (PID {source.pid})'
+    return f'{source.entry_name or "unnamed"} ({source.kind.replace("_", " ")})'
+
+
+def size_text(size: int) -> str:
+    """Show a readable size and the exact number of bytes."""
+    exact = f'{size:,} byte' + ('' if size == 1 else 's')
+    value, units = float(size), iter(('KiB', 'MiB', 'GiB', 'TiB', 'PiB'))
+    unit = None
+    while round(value, 1) >= 1024 and (larger := next(units, None)):
+        value, unit = value / 1024, larger
+    return f'{value:,.1f} {unit} ({exact})' if unit else exact

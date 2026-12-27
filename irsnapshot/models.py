@@ -65,6 +65,7 @@ class CollectorName(StrEnum):
     SERVICES = "services"
     SCHEDULED_TASKS = "scheduled_tasks"
     PERSISTENCE = "persistence"
+    FILES = "files"
 
 
 class CollectionStatus(StrEnum):
@@ -240,6 +241,49 @@ class PersistenceArtifact(Artifact):
         return self
 
 
+FileReason = Literal[
+    "no_path", "com_task", "service_dll", "no_full_path", "unclear_command", "unsupported_path",
+    "not_local", "link", "cloud_only", "not_a_file", "not_found", "path_too_long", "too_large",
+    "access_denied", "in_use", "read_error", "blocked_by_antivirus", "changed", "timed_out", "time_limit",
+]
+# Reasons that leave the file check incomplete. The others are documented limits of what is checked.
+INCOMPLETE_FILE_REASONS: tuple[FileReason, ...] = (
+    "path_too_long", "too_large", "access_denied", "in_use", "read_error", "blocked_by_antivirus",
+    "changed", "timed_out", "time_limit",
+)
+
+
+def path_key(path: str) -> tuple[str, str]:
+    """Compare Windows paths without case. Either form alone would join some different names."""
+    return path.lower(), path.upper()
+
+
+class FileArtifact(Artifact):
+    """The file found at a path during collection, or the reason it was not read."""
+    collector: Literal[CollectorName.FILES] = CollectorName.FILES
+    path: StrictStr | None = None
+    opened_path: StrictStr | None = None
+    source_artifact_ids: list[UUID] = Field(min_length=1)
+    state: Literal["read", "not_read"]
+    reason: FileReason | None = None
+    size: NonNegative | None = None
+    sha256: Annotated[StrictStr, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
+
+    @model_validator(mode="after")
+    def honest_reading(self) -> Self:
+        if len(set(self.source_artifact_ids)) != len(self.source_artifact_ids):
+            raise ValueError("file source references must be unique")
+        if self.state == "read" and (not self.path or self.size is None or self.sha256 is None
+                                     or self.reason is not None):
+            raise ValueError("a read file requires a path, size and SHA-256, and no reason")
+        if self.state == "not_read" and (self.reason is None or self.sha256 is not None):
+            raise ValueError("a file that was not read requires a reason and no SHA-256")
+        if self.opened_path is not None and (
+                self.path is None or path_key(self.opened_path) == path_key(self.path)):
+            raise ValueError("an opened path is only recorded when it differs from the captured path")
+        return self
+
+
 class KnownPath(Model):
     kind: Literal["profile", "appdata", "local_appdata", "temp", "startup", "common_startup", "windows"]
     path: Text
@@ -314,7 +358,7 @@ class CollectorResult(Model, Generic[T]):
 
 
 class SystemSnapshot(Model):
-    schema_version: Literal["1.0"] = "1.0"
+    schema_version: Literal["1.0", "1.1"] = "1.1"
     snapshot_id: UUID
     tool_version: Text
     started_at: Timestamp
@@ -326,6 +370,8 @@ class SystemSnapshot(Model):
     services: list[ServiceArtifact] = Field(default_factory=list)
     scheduled_tasks: list[ScheduledTaskArtifact] = Field(default_factory=list)
     persistence: list[PersistenceArtifact] = Field(default_factory=list)
+    # Schema 1.0 has no file evidence, and its saved form has no such field.
+    files: list[FileArtifact] | None = Field(default=None, exclude_if=lambda value: value is None)
     path_context: PathContext = Field(default_factory=PathContext)
     collector_runs: list[CollectorRun] = Field(default_factory=list)
 
@@ -333,7 +379,7 @@ class SystemSnapshot(Model):
         """Return evidence records without serializing them to dictionaries."""
         return ([self.system] if self.system else []) + [
             *self.processes, *self.network, *self.users, *self.services,
-            *self.scheduled_tasks, *self.persistence,
+            *self.scheduled_tasks, *self.persistence, *(self.files or []),
         ]
 
     @model_validator(mode="after")
@@ -346,15 +392,23 @@ class SystemSnapshot(Model):
             raise ValueError("artifact IDs must be unique across all categories")
         if len({p.pid for p in self.processes}) != len(self.processes):
             raise ValueError("process PIDs must be unique within a snapshot")
+        if (self.schema_version == "1.0") != (self.files is None):
+            raise ValueError("schema 1.1 requires file evidence and schema 1.0 has none")
         _validate_coverage(self, artifacts, index)
         _validate_persistence_sources(self.persistence, index)
+        if self.files is not None:
+            run = next(run for run in self.collector_runs if run.collector == CollectorName.FILES)
+            validate_file_records(self.files, run, self.processes, self.persistence)
         return self
 
 
 def _validate_coverage(snapshot: SystemSnapshot, artifacts: list[Artifact], index: dict[UUID, Artifact]) -> None:
     runs = {run.collector: run for run in snapshot.collector_runs}
-    if len(runs) != len(snapshot.collector_runs) or set(runs) != set(CollectorName):
-        raise ValueError("exactly one run for each of the seven collectors is required")
+    expected = set(CollectorName)
+    if snapshot.schema_version == "1.0":
+        expected.remove(CollectorName.FILES)
+    if len(runs) != len(snapshot.collector_runs) or set(runs) != expected:
+        raise ValueError("exactly one run for each collector of the schema version is required")
     counts = Counter(artifact.collector for artifact in artifacts)
     for name, run in runs.items():
         if not snapshot.started_at <= run.started_at <= run.finished_at <= snapshot.finished_at:
@@ -399,6 +453,18 @@ def _validate_persistence_sources(entries: list[PersistenceArtifact], index: dic
                 raise ValueError("task persistence must reference a collected task")
             if entry.action_index is None or entry.action_index >= len(source.actions):
                 raise ValueError("task action index must reference a collected action")
+
+
+def validate_file_records(files: list[FileArtifact], run: CollectorRun, processes: list[ProcessArtifact],
+                          persistence: list[PersistenceArtifact]) -> None:
+    if run.status == CollectionStatus.OK and any(item.reason in INCOMPLETE_FILE_REASONS for item in files):
+        raise ValueError("an ok file check must not contain files that leave it incomplete")
+    sources = {item.artifact_id for item in [*processes, *persistence]}
+    if any(not sources.issuperset(item.source_artifact_ids) for item in files):
+        raise ValueError("file sources must be collected processes or persistence entries")
+    paths = [path_key(item.path) for item in files if item.path is not None]
+    if len(set(paths)) != len(paths):
+        raise ValueError("file records must not repeat a path")
 
 
 class EvidenceItem(Model):
@@ -508,8 +574,25 @@ class AnalysisIssue(Model):
     rule_id: StrictStr | None = None
 
 
+class FileCheckSummary(Model):
+    """What the file check covered. not_captured means the snapshot predates it."""
+    state: Literal["checked", "skipped", "failed", "not_captured"]
+    read: NonNegative = 0
+    not_read: NonNegative = 0
+    reasons: dict[FileReason, Annotated[StrictInt, Field(ge=1)]] = Field(default_factory=dict)
+    sources_not_reached: NonNegative = 0
+
+    @model_validator(mode="after")
+    def consistent_counts(self) -> Self:
+        if sum(self.reasons.values()) != self.not_read:
+            raise ValueError("reason counts must add up to the files not read")
+        if self.state != "checked" and (self.read or self.not_read or self.sources_not_reached):
+            raise ValueError("only a completed file check has counts")
+        return self
+
+
 class AnalysisResult(Model):
-    schema_version: Literal["1.0", "1.1"] = "1.1"
+    schema_version: Literal["1.0", "1.1", "1.2"] = "1.2"
     snapshot_id: UUID
     ruleset_version: Text
     complete: StrictBool
@@ -519,9 +602,12 @@ class AnalysisResult(Model):
     finding_context: list[FindingContext] = Field(default_factory=list)
     timeline: list[TimelineEvent] = Field(default_factory=list)
     issues: list[AnalysisIssue] = Field(default_factory=list)
+    file_check: FileCheckSummary | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
     def honest_analysis(self) -> Self:
+        if (self.schema_version == "1.2") != (self.file_check is not None):
+            raise ValueError("schema 1.2 requires a file check summary and earlier schemas have none")
         if self.complete == bool(self.issues):
             raise ValueError("complete analysis must have no issues; incomplete analysis requires an issue")
         finding_ids = {finding.finding_id for finding in self.findings}
@@ -540,6 +626,7 @@ class InvestigationReport(Model):
     def valid_relationships(self) -> Self:
         if self.analysis.snapshot_id != self.snapshot.snapshot_id:
             raise ValueError("analysis must belong to the supplied snapshot")
+        _validate_file_check(self.analysis.file_check, self.snapshot)
         artifact_ids = {a.artifact_id for a in self.snapshot.artifacts()}
         process_ids = {p.artifact_id for p in self.snapshot.processes}
         connection_ids = {c.artifact_id for c in self.snapshot.network}
@@ -562,3 +649,27 @@ class InvestigationReport(Model):
 def _require_references(values: list[UUID], allowed: set[UUID], label: str) -> None:
     if not set(values).issubset(allowed):
         raise ValueError(f"{label} references an unknown or wrong-kind artifact")
+
+
+def summarize_files(snapshot: SystemSnapshot) -> FileCheckSummary:
+    """Count what the file check read and what it did not, without judging any file."""
+    if snapshot.files is None:
+        return FileCheckSummary(state='not_captured')
+    status = next(run.status for run in snapshot.collector_runs if run.collector == CollectorName.FILES)
+    if status in (CollectionStatus.SKIPPED, CollectionStatus.FAILED):
+        return FileCheckSummary(state='skipped' if status == CollectionStatus.SKIPPED else 'failed')
+    reasons = Counter(sorted(item.reason for item in snapshot.files if item.reason is not None))
+    reached = {source for item in snapshot.files for source in item.source_artifact_ids}
+    return FileCheckSummary(
+        state='checked', read=sum(item.state == 'read' for item in snapshot.files),
+        not_read=reasons.total(), reasons=dict(reasons),
+        sources_not_reached=sum(item.artifact_id not in reached
+                                for item in [*snapshot.processes, *snapshot.persistence]))
+
+
+def _validate_file_check(summary: FileCheckSummary | None, snapshot: SystemSnapshot) -> None:
+    if summary is None:
+        if snapshot.files is not None:
+            raise ValueError("a snapshot with file evidence requires a file check summary")
+    elif summary != summarize_files(snapshot):
+        raise ValueError("file check summary must match the snapshot")

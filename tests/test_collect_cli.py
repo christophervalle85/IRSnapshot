@@ -19,7 +19,7 @@ def test_collect_publishes_valid_snapshot_and_prints_literal_coverage(tmp_path, 
     import irsnapshot.cli as cli
     source = load_snapshot(SAMPLE)
     source.system.collector_username = "[red]user\x1b[2J"
-    monkeypatch.setattr(cli, "collect_snapshot", lambda: source)
+    monkeypatch.setattr(cli, "collect_snapshot", lambda **options: source)
     destination = tmp_path / "[red]snapshot[red].json"
 
     result = runner.invoke(app, ["collect", "--output", str(destination)])
@@ -40,7 +40,7 @@ def test_collect_refuses_existing_destination_before_endpoint_calls(tmp_path, mo
     destination = tmp_path / "existing.json"
     destination.write_text("leave intact")
     calls = []
-    monkeypatch.setattr(cli, "collect_snapshot", lambda: calls.append("collected"))
+    monkeypatch.setattr(cli, "collect_snapshot", lambda **options: calls.append("collected"))
 
     result = runner.invoke(app, ["collect", "--output", str(destination)])
 
@@ -52,7 +52,7 @@ def test_collect_refuses_existing_destination_before_endpoint_calls(tmp_path, mo
 def test_collect_overwrite_is_explicit(tmp_path, monkeypatch):
     import irsnapshot.cli as cli
     source = load_snapshot(SAMPLE)
-    monkeypatch.setattr(cli, "collect_snapshot", lambda: source)
+    monkeypatch.setattr(cli, "collect_snapshot", lambda **options: source)
     destination = tmp_path / "existing.json"
     destination.write_text("old")
 
@@ -70,7 +70,7 @@ def test_partial_collection_is_saved_and_exits_three(tmp_path, monkeypatch):
     run.issues = [CollectionIssue(collector=run.collector, category="access_denied",
                                   message="Some connections unavailable",
                                   observed_at=run.finished_at)]
-    monkeypatch.setattr(cli, "collect_snapshot", lambda: source)
+    monkeypatch.setattr(cli, "collect_snapshot", lambda **options: source)
     destination = tmp_path / "partial.json"
 
     result = runner.invoke(app, ["collect", "--output", str(destination)])
@@ -85,7 +85,7 @@ def test_partial_collection_is_saved_and_exits_three(tmp_path, monkeypatch):
 def test_platform_failure_is_actionable_and_does_not_publish(tmp_path, monkeypatch):
     import irsnapshot.cli as cli
     from irsnapshot.collectors.windows import UnsupportedPlatformError
-    monkeypatch.setattr(cli, "collect_snapshot", lambda: (_ for _ in ()).throw(
+    monkeypatch.setattr(cli, "collect_snapshot", lambda **options: (_ for _ in ()).throw(
         UnsupportedPlatformError("Windows 10/11 x64 and 64-bit Python are required")))
     destination = tmp_path / "capture.json"
 
@@ -101,7 +101,7 @@ def test_fatal_and_interrupt_never_publish_partial_file(tmp_path, monkeypatch):
     destination = tmp_path / "capture.json"
     for exception, exit_code in [(RuntimeError("raw secret"), 1),
                                  (KeyboardInterrupt(), 130)]:
-        monkeypatch.setattr(cli, "collect_snapshot", lambda _exc=exception:
+        monkeypatch.setattr(cli, "collect_snapshot", lambda _exc=exception, **options:
                             (_ for _ in ()).throw(_exc))
         result = runner.invoke(app, ["collect", "--output", str(destination)])
         assert result.exit_code == exit_code
@@ -158,7 +158,7 @@ def test_collector_traceback_renders_control_chars_literally_and_saves_partial(t
     terminal_logger.propagate = False
     monkeypatch.setattr(pipeline, "logger", terminal_logger)
     context = CollectionContext(windows=Adapter())
-    monkeypatch.setattr(cli, "collect_snapshot", lambda: pipeline.collect_snapshot(context))
+    monkeypatch.setattr(cli, "collect_snapshot", lambda **options: pipeline.collect_snapshot(context, **options))
     destination = tmp_path / "partial.json"
 
     result = runner.invoke(app, ["collect", "--output", str(destination)])

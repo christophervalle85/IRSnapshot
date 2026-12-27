@@ -1,4 +1,4 @@
-"""Bounded, isolated collection of the seven snapshot evidence sources."""
+"""Bounded, isolated collection of the snapshot evidence sources."""
 from __future__ import annotations
 
 import logging
@@ -7,15 +7,16 @@ from datetime import datetime
 from uuid import UUID
 
 from irsnapshot import __version__
-from irsnapshot.collectors import (network, persistence, processes,
+from irsnapshot.collectors import (files, network, persistence, processes,
                                    scheduled_tasks, services, system, users)
 from irsnapshot.collectors.base import CollectionContext, SystemInventory
 from irsnapshot.models import (LONE_SURROGATE, CollectionIssue, CollectionStatus,
                                CollectorName, CollectorResult, CollectorRun,
-                               Model, NetworkConnection, PersistenceArtifact,
+                               FileArtifact, Model, NetworkConnection, PersistenceArtifact,
                                ProcessArtifact, ScheduledTaskArtifact,
                                ServiceArtifact, SystemSnapshot,
-                               UserArtifact)
+                               UserArtifact, validate_file_records)
+from irsnapshot.storage import SnapshotValidationError, snapshot_payload
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,7 @@ _RESULT_TYPES = {
     CollectorName.SERVICES: ServiceArtifact,
     CollectorName.SCHEDULED_TASKS: ScheduledTaskArtifact,
     CollectorName.PERSISTENCE: PersistenceArtifact,
+    CollectorName.FILES: FileArtifact,
 }
 _SYSTEM_FIELDS = (
     "hostname", "windows_version", "architecture", "current_time", "boot_time",
@@ -114,6 +116,30 @@ def _validate_persistence_sources(result: CollectorResult,
                 raise ValueError("scheduled-task persistence source or action is absent")
 
 
+def _limited_result(name: CollectorName, result: CollectorResult,
+                    results: dict[CollectorName, CollectorResult]) -> CollectorResult:
+    """Record that persistence and files are only as complete as the sources they come from."""
+    def missing(sources: tuple[CollectorName, ...], *complete: CollectionStatus) -> list[str]:
+        return [source.value for source in sources if results[source].run.status not in complete]
+
+    if result.run.status not in (CollectionStatus.OK, CollectionStatus.PARTIAL):
+        return result
+    if name == CollectorName.PERSISTENCE:
+        limited_by = missing((CollectorName.SERVICES, CollectorName.SCHEDULED_TASKS), CollectionStatus.OK)
+        message = f"Derived coverage limited by incomplete {', '.join(limited_by)} collection."
+    else:
+        limited_by = missing((CollectorName.PROCESSES, CollectorName.SERVICES, CollectorName.SCHEDULED_TASKS,
+                              CollectorName.PERSISTENCE), CollectionStatus.OK, CollectionStatus.PARTIAL)
+        message = f"File coverage limited by missing {', '.join(limited_by)} collection."
+    if limited_by:
+        result.run.issues.append(CollectionIssue(
+            collector=name, category="unavailable", message=message, observed_at=result.run.finished_at))
+        # With no source to take files from, nothing was checked.
+        nothing_to_check = name == CollectorName.FILES and not result.items
+        result.run.status = CollectionStatus.FAILED if nothing_to_check else CollectionStatus.PARTIAL
+    return result
+
+
 def _failed_result(context: CollectionContext, name: CollectorName,
                    started_at: datetime, exc: Exception) -> CollectorResult:
     finished_at = context.clock()
@@ -131,8 +157,29 @@ def _failed_result(context: CollectionContext, name: CollectorName,
     ))
 
 
-def collect_snapshot(context: CollectionContext | None = None) -> SystemSnapshot:
-    """Collect local Windows evidence and retain coverage for failed sources."""
+def _without_oversized_files(snapshot: SystemSnapshot) -> SystemSnapshot:
+    """Leave out the file results when the snapshot could not be saved with them."""
+    if not snapshot.files:
+        return snapshot
+    try:
+        snapshot_payload(snapshot)
+        return snapshot
+    except SnapshotValidationError:
+        pass
+    run = next(run for run in snapshot.collector_runs if run.collector == CollectorName.FILES)
+    failed = run.model_copy(update={
+        "status": CollectionStatus.FAILED, "item_count": 0, "issues": [CollectionIssue(
+            collector=CollectorName.FILES, category="unavailable", observed_at=run.finished_at,
+            message="File results were left out because the snapshot would be too large to save.")]})
+    return SystemSnapshot.model_validate(snapshot.model_copy(update={
+        "files": [], "collector_runs": [failed if item is run else item for item in snapshot.collector_runs]}))
+
+
+def collect_snapshot(context: CollectionContext | None = None, *, check_files: bool = True) -> SystemSnapshot:
+    """Collect local Windows evidence and retain coverage for failed sources.
+
+    Files are read last, and only when check_files is true.
+    """
     context = context if context is not None else CollectionContext()
     context.windows.ensure_supported()
     started_at = context.clock()
@@ -146,6 +193,7 @@ def collect_snapshot(context: CollectionContext | None = None) -> SystemSnapshot
         CollectorName.SERVICES: services,
         CollectorName.SCHEDULED_TASKS: scheduled_tasks,
         CollectorName.PERSISTENCE: persistence,
+        CollectorName.FILES: files,
     }
     for name in CollectorName:
         source_started = context.clock()
@@ -162,6 +210,13 @@ def collect_snapshot(context: CollectionContext | None = None) -> SystemSnapshot
                     [item.model_copy(deep=True) for item in results[CollectorName.SERVICES].items],
                     [item.model_copy(deep=True) for item in results[CollectorName.SCHEDULED_TASKS].items],
                 )
+            elif name == CollectorName.FILES and not check_files:
+                raw = files.skipped(context)
+            elif name == CollectorName.FILES:
+                raw = files.collect(context, *(
+                    [item.model_copy(deep=True) for item in results[source].items]
+                    for source in (CollectorName.PROCESSES, CollectorName.PERSISTENCE,
+                                   CollectorName.SCHEDULED_TASKS)))
             else:
                 raw = modules[name].collect(context)
             context.snapshot_id = original_snapshot_id
@@ -172,19 +227,12 @@ def collect_snapshot(context: CollectionContext | None = None) -> SystemSnapshot
             result = _validated_result(name, _storable_result(name, raw), started_at, source_finished, known_ids)
             if name == CollectorName.PERSISTENCE:
                 _validate_persistence_sources(result, results)
-            if name == CollectorName.PERSISTENCE and result.run.status in (
-                    CollectionStatus.OK, CollectionStatus.PARTIAL):
-                missing = [upstream.value for upstream in (
-                    CollectorName.SERVICES, CollectorName.SCHEDULED_TASKS)
-                    if results[upstream].run.status != CollectionStatus.OK]
-                if missing:
-                    result.run.issues.append(CollectionIssue(
-                        collector=name, category="unavailable",
-                        message=f"Derived coverage limited by incomplete {', '.join(missing)} collection.",
-                        observed_at=result.run.finished_at,
-                    ))
-                    result.run.status = CollectionStatus.PARTIAL
-                    result = _validated_result(name, result, started_at, source_finished, known_ids)
+            if name == CollectorName.FILES:
+                validate_file_records(result.items, result.run, results[CollectorName.PROCESSES].items,
+                                      results[CollectorName.PERSISTENCE].items)
+            if name in (CollectorName.PERSISTENCE, CollectorName.FILES):
+                result = _validated_result(name, _limited_result(name, result, results),
+                                           started_at, source_finished, known_ids)
             known_ids.update(item.system.artifact_id if name == CollectorName.SYSTEM
                              else item.artifact_id for item in result.items)
             if name == CollectorName.SYSTEM and result.items:
@@ -222,7 +270,8 @@ def collect_snapshot(context: CollectionContext | None = None) -> SystemSnapshot
         services=results[CollectorName.SERVICES].items,
         scheduled_tasks=results[CollectorName.SCHEDULED_TASKS].items,
         persistence=results[CollectorName.PERSISTENCE].items,
+        files=results[CollectorName.FILES].items,
         path_context=_replace_surrogates(context.path_context.model_copy(deep=True)),
         collector_runs=[results[name].run for name in CollectorName],
     )
-    return SystemSnapshot.model_validate(snapshot)
+    return _without_oversized_files(SystemSnapshot.model_validate(snapshot))

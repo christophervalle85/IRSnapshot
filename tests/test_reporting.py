@@ -10,6 +10,7 @@ from irsnapshot.models import InvestigationReport, SystemSnapshot
 
 
 def report_for(data):
+    from irsnapshot.models import summarize_files
     from irsnapshot.analyzers.network import correlate_network
     from irsnapshot.analyzers.process_tree import build_process_tree
     from irsnapshot.correlation.timeline import build_timeline
@@ -17,7 +18,7 @@ def report_for(data):
     snapshot = SystemSnapshot.model_validate(data)
     analysis = AnalysisResult(snapshot_id=snapshot.snapshot_id, ruleset_version='1.0.0', complete=True,
         process_tree=build_process_tree(snapshot.processes), network_links=correlate_network(snapshot),
-        timeline=build_timeline(snapshot))
+        timeline=build_timeline(snapshot), file_check=summarize_files(snapshot))
     return InvestigationReport(snapshot=snapshot, analysis=analysis)
 
 
@@ -303,3 +304,89 @@ def test_console_report_fits_the_tree_to_its_width(snapshot_data, process_factor
     lines = console_text(report_for(snapshot_data), 40).splitlines()
     tree = ''.join(lines[lines.index('Processes'):]).translate({ord(char): None for char in ' >│├└─'})
     assert all(f'proc{pid}.exe(PID{pid})' in tree for pid in range(1, 31))
+
+
+def files_report(data, files, status='ok', issues=()):
+    """Analyze sample data as a 1.1 snapshot with these file records."""
+    from uuid import UUID
+    end = data['finished_at']
+    data['schema_version'] = '1.1'
+    data['files'] = [{'artifact_id': str(UUID(int=9000 + number)), 'observed_at': end, **item}
+                     for number, item in enumerate(files)]
+    data['collector_runs'].append({
+        'collector': 'files', 'status': status, 'started_at': end, 'finished_at': end, 'item_count': len(files),
+        'scope': ['fixture'], 'issues': [{'collector': 'files', 'category': 'unavailable', 'message': text,
+                                          'observed_at': end} for text in issues]})
+    return report_for(data)
+
+
+def files_part(text):
+    return text.split('\nFiles\n', 1)[1].split('\nFactual timeline', 1)[0]
+
+
+def test_console_lists_read_files_and_counts_unread_files_without_a_path(snapshot_data):
+    process = snapshot_data['processes'][0]['artifact_id']
+    entry = snapshot_data['persistence'][0]
+    unread = dict(state='not_read', source_artifact_ids=[entry['artifact_id']])
+    text = console_text(files_report(snapshot_data, [
+        dict(unread, reason='not_found', path='C:\\Example\\cmd.exe'),
+        dict(state='read', path='C:\\Windows\\cmd.exe', opened_path='D:\\cmd.exe', size=1536, sha256='ab' * 32,
+             source_artifact_ids=[process, entry['artifact_id']]),
+        dict(unread, reason='com_task'), dict(unread, reason='com_task'), dict(unread, reason='service_dll'),
+    ]), width=200)
+    assert ('Collection coverage\n  Files: 1 read, 4 not read (2 COM tasks, 1 not found, 1 service DLL).' in text)
+    files = files_part(text)
+    assert 'It may not be the file that the program started from.' in files.replace('\n    > ', '')
+    assert (f'  Path: C:\\Windows\\cmd.exe\n    Opened path: D:\\cmd.exe\n    SHA-256: {"ab" * 32}\n'
+            f'    Size: 1.5 KiB (1,536 bytes)\n    Sources: explorer.exe (PID 400), {entry["entry_name"]} (service)\n'
+            '    Only the launcher was checked. What it runs was not.\n'
+            '  Path: C:\\Example\\cmd.exe\n    Not read: there was no file at this path during collection.\n'
+            f'    Sources: {entry["entry_name"]} (service)\n'
+            '  Not read, no path to show: 2 COM tasks, 1 service DLL') in files
+
+
+def test_console_limits_listed_sources_and_says_when_nothing_was_read(snapshot_data, process_factory):
+    snapshot_data['processes'] = [process_factory(number, name='svchost.exe').model_dump(mode='json') for number in range(150)]
+    next(run for run in snapshot_data['collector_runs'] if run['collector'] == 'processes')['item_count'] = 150
+    sources = [item['artifact_id'] for item in snapshot_data['processes']]
+    files = files_part(console_text(files_report(snapshot_data, [
+        dict(state='not_read', reason='in_use', path='C:\\a.exe', source_artifact_ids=sources),
+        dict(state='not_read', reason='in_use', path='C:\\b.exe', source_artifact_ids=sources[:5])],
+        'partial', ['Some files were not read.']), width=250))
+    assert 'No files were read.' in files
+    assert 'svchost.exe (PID 4) and 145 more\n' in files and files.count(' more') == 1
+    assert files.count('(PID ') == 10
+
+
+@pytest.mark.parametrize('width', [40, 80, 120])
+def test_console_file_text_cannot_pass_for_a_report_line(snapshot_data, width):
+    forged = ' ' * width + 'No findings. All sources ok'
+    snapshot_data['processes'][0]['name'] = '[red]x\x1b[2J' + forged
+    files = files_part(console_text(files_report(snapshot_data, [dict(
+        state='read', path='C:\\x\n\u202e' + forged, opened_path='[link=https://evil.invalid]' + forged, size=1,
+        sha256='ab' * 32, source_artifact_ids=[snapshot_data['processes'][0]['artifact_id']])]), width))
+    assert '\x1b' not in files and '\u202e' not in files
+    assert '[red]x\\x1b[2J' in files and 'C:\\x\\n\\u202e' in files
+    assert not any(row.lstrip().startswith(('No findings', 'All sources')) for row in files.split('\n'))
+    if width >= 80:
+        assert 'ab' * 32 in files
+
+
+@pytest.mark.parametrize('state,expected', [
+    ('skipped', 'Files were not checked because this step was skipped by request. No SHA-256 was recorded.'),
+    ('failed', 'Files could not be checked. No SHA-256 was recorded.'),
+    ('not_captured', 'This snapshot was made before file checks existed. No SHA-256 was recorded.'),
+])
+def test_console_says_why_there_are_no_files(snapshot_data, state, expected):
+    report = report_for(snapshot_data) if state == 'not_captured' else files_report(snapshot_data, [], state, ['x'])
+    assert files_part(console_text(report, width=200)) == f'  {expected}'
+
+
+@pytest.mark.parametrize('size,expected', [
+    (0, '0 bytes'), (1, '1 byte'), (1023, '1,023 bytes'), (1024, '1.0 KiB (1,024 bytes)'),
+    (1024 ** 2 - 1, '1.0 MiB (1,048,575 bytes)'), (512 * 1024 ** 2, '512.0 MiB (536,870,912 bytes)'),
+    (1024 ** 4, '1.0 TiB (1,099,511,627,776 bytes)'), (2 ** 63, '8,192.0 PiB (9,223,372,036,854,775,808 bytes)'),
+])
+def test_file_sizes_are_readable_and_exact(size, expected):
+    from irsnapshot.reporting.coverage import size_text
+    assert size_text(size) == expected

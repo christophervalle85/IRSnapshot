@@ -106,7 +106,8 @@
         "users",
         "services",
         "scheduled_tasks",
-        "persistence"
+        "persistence",
+        "files"
       ],
       "title": "CollectorName",
       "type": "string"
@@ -191,6 +192,137 @@
         "value"
       ],
       "title": "EnvironmentValue",
+      "type": "object"
+    },
+    "FileArtifact": {
+      "additionalProperties": false,
+      "description": "The file found at a path during collection, or the reason it was not read.",
+      "properties": {
+        "artifact_id": {
+          "format": "uuid",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "collector": {
+          "const": "files",
+          "default": "files",
+          "title": "Collector",
+          "type": "string"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "opened_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Opened Path"
+        },
+        "source_artifact_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Artifact Ids",
+          "type": "array"
+        },
+        "state": {
+          "enum": [
+            "read",
+            "not_read"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "no_path",
+                "com_task",
+                "service_dll",
+                "no_full_path",
+                "unclear_command",
+                "unsupported_path",
+                "not_local",
+                "link",
+                "cloud_only",
+                "not_a_file",
+                "not_found",
+                "path_too_long",
+                "too_large",
+                "access_denied",
+                "in_use",
+                "read_error",
+                "blocked_by_antivirus",
+                "changed",
+                "timed_out",
+                "time_limit"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Size"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "observed_at",
+        "source_artifact_ids",
+        "state"
+      ],
+      "title": "FileArtifact",
       "type": "object"
     },
     "KnownPath": {
@@ -1239,8 +1371,11 @@
   "additionalProperties": false,
   "properties": {
     "schema_version": {
-      "const": "1.0",
-      "default": "1.0",
+      "default": "1.1",
+      "enum": [
+        "1.0",
+        "1.1"
+      ],
       "title": "Schema Version",
       "type": "string"
     },
@@ -1317,6 +1452,21 @@
       "title": "Persistence",
       "type": "array"
     },
+    "files": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/FileArtifact"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Files"
+    },
     "path_context": {
       "$ref": "#/$defs/PathContext"
     },
@@ -1337,5 +1487,5 @@
   "title": "SystemSnapshot",
   "type": "object",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "IRSnapshot schema 1.0. Python validators additionally check coverage, ordering and references."
+  "description": "IRSnapshot schemas 1.0 and 1.1. Python validators additionally check coverage, ordering and references."
 }

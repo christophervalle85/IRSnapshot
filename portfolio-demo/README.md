@@ -8,7 +8,7 @@ Download or clone the repository, or extract [portfolio-demo.zip](https://github
 
 | Report | Findings | Demonstrates |
 |---|---:|---|
-| [review.html](review.html) | 13 | One finding per behavioral rule, with evidence and process context. |
+| [review.html](review.html) | 13 | One finding per behavioral rule, with evidence, process context and what to check next. The IRS-P001 finding shows decoded PowerShell text. |
 | [partial.html](partial.html) | 11 | Useful findings retained alongside incomplete collection coverage. |
 | [benign.html](benign.html) | 0 | A snapshot without matches to the implemented rules. |
 
@@ -16,9 +16,9 @@ Expand a finding to inspect the source evidence, reason for review, and possible
 
 ## Provenance and verification
 
-The reports were generated on October 28, 2026, from the source revision recorded in [manifest.json](manifest.json). The manifest includes file hashes, expected findings and exit codes, snapshot identifiers, and the producing package version. Structural checks covered JSON validation, matching snapshot identifiers, internal HTML anchors, and absence of active content or external resources.
+The reports were generated on December 26, 2026, from the source revision recorded in [manifest.json](manifest.json). The manifest includes file hashes, expected findings and exit codes, snapshot identifiers, and the producing package version. Structural checks covered JSON validation, matching snapshot identifiers, internal HTML anchors, and absence of active content or external resources.
 
-The recorded Windows run passed 562 portable tests and three live installed-wheel tests per Python version on elevated Windows Server 2025 x64. Windows 10/11 x64 ordinary/elevated desktop validation is deferred. This demonstration is included with version 1.0.0; its manifest records the generating version and original snapshot metadata. Ongoing work is tracked in [repository issues](https://github.com/christophervalle85/IRSnapshot/issues).
+The recorded Windows run of this source revision passed 714 portable tests, with two skipped, and three live installed-wheel tests per Python version on elevated Windows Server 2025 x64. Windows 10/11 x64 ordinary/elevated desktop validation is deferred. This demonstration is included with version 1.1.0; its manifest records the generating version and original snapshot metadata. Ongoing work is tracked in [repository issues](https://github.com/christophervalle85/IRSnapshot/issues).
 
 Synthetic examples establish expected behavior, not detection accuracy. Zero findings do not establish that a host is clean. The Mac supports offline sample analysis rather than live endpoint collection.
 

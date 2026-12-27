@@ -38,7 +38,7 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
 <div class="eyebrow">IRSnapshot · Local incident response</div>
 <h1>Analyst investigation report</h1>
 <p>EXAMPLE-REVIEW-LAB · <code>00000000-0000-0000-0000-0000000000c8</code></p>
-<p class="muted">Captured 2026-09-17T14:05:00Z (UTC) — 2026-09-17T14:05:10Z (UTC)<br>Capture tool 0.3.0 · Snapshot schema 1.0 · Analysis schema 1.0 · Ruleset 1.0.0</p>
+<p class="muted">Captured 2026-09-17T14:05:00Z (UTC) — 2026-09-17T14:05:10Z (UTC)<br>Capture tool 0.3.0 · Snapshot schema 1.0 · Analysis schema 1.1 · Ruleset 1.1.0</p>
 <nav aria-label="Report sections">
 <a href="#summary">Summary</a><a href="#system">System</a><a href="#findings">Findings</a><a href="#ancestry">Process ancestry</a><a href="#processes">Referenced processes</a><a href="#network">Network</a><a href="#persistence">Persistence</a><a href="#timeline">Timeline</a><a href="#issues">Issues</a><a href="#raw">Raw evidence</a>
 </nav>
@@ -77,22 +77,38 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
 <section id="findings"><h2>Findings · 13</h2>
 <article id="finding-de00d72e-d9b0-5d29-8cd7-ebbbecee24a0">
 <span class="status high">high</span> <code>IRS-P003</code><h3>Office spawned PowerShell</h3><p>A recognized Office basename directly parented a PowerShell host with a temporally consistent link. Legitimate Office automation can do this; basename evidence does not verify the publisher or establish exploitation.</p>
+<p>MITRE technique: T1059.001 PowerShell</p>
+<h4>What to check next</h4><ol><li>Ask the user which document was open and where it came from.</li><li>Read the PowerShell command line.</li><li>Review its child processes and connections.</li></ol>
 
 <p>Artifacts: <a href="#artifact-00000000-0000-0000-0000-000000000582">00000000-0000-0000-0000-000000000582</a>, <a href="#artifact-00000000-0000-0000-0000-00000000058c">00000000-0000-0000-0000-00000000058c</a> · PIDs: 410, 420</p>
-<details><summary>Evidence · parent.created_at</summary><p>Captured parent creation time required for a temporally consistent tree link.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000582</code></p><pre>&#34;2026-09-17T14:00:01+00:00&#34;</pre></details><details><summary>Evidence · parent.executable</summary><p>Captured parent identity used for case-insensitive basename matching.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000582</code></p><pre>&#34;C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE&#34;</pre></details><details><summary>Evidence · child.created_at</summary><p>Captured child creation time required for a temporally consistent tree link.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058c</code></p><pre>&#34;2026-09-17T14:00:02+00:00&#34;</pre></details><details><summary>Evidence · child.executable</summary><p>Captured direct-child identity used for basename matching.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058c</code></p><pre>&#34;C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe&#34;</pre></details><details><summary>Evidence · relationship</summary><p>The deterministic tree linked both collected records directly.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058c</code></p><pre>&#34;direct child of PID 410&#34;</pre></details>
+<details><summary>Evidence · parent.created_at</summary><p>Captured parent creation time required for a temporally consistent tree link.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000582</code></p><pre>&#34;2026-09-17T14:00:01+00:00&#34;</pre></details><details><summary>Evidence · parent.executable</summary><p>Captured parent identity used for case-insensitive basename matching.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000582</code></p><pre>&#34;C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE&#34;</pre></details><details><summary>Evidence · child.command_line</summary><p>Captured child argv tokens preserved as evidence; no token was executed.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058c</code></p><pre>[
+  &#34;C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe&#34;,
+  &#34;-NoProfile&#34;,
+  &#34;-EncodedCommand&#34;,
+  &#34;VwByAGkAdABlAC0ATwB1AHQAcAB1AHQAIAAiAFMAeQBuAHQAaABlAHQAaQBjACAAZgBpAHgAdAB1AHIAZQAgAG8AbgBsAHkAIgA=&#34;,
+  &#34;-WindowStyle&#34;,
+  &#34;Hidden&#34;
+]</pre></details><details><summary>Evidence · child.created_at</summary><p>Captured child creation time required for a temporally consistent tree link.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058c</code></p><pre>&#34;2026-09-17T14:00:02+00:00&#34;</pre></details><details><summary>Evidence · child.executable</summary><p>Captured direct-child identity used for basename matching.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058c</code></p><pre>&#34;C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe&#34;</pre></details><details><summary>Evidence · relationship</summary><p>The deterministic tree linked both collected records directly.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058c</code></p><pre>&#34;direct child of PID 410&#34;</pre></details>
 <h4>Correlation context</h4><p class="muted">Associations only; not additional findings or proof of historical ownership.</p><dl>
 <dt>Processes</dt><dd><a href="#artifact-00000000-0000-0000-0000-000000000582">WINWORD.EXE (PID 410)</a>, <a href="#artifact-00000000-0000-0000-0000-00000000058c">powershell.exe (PID 420)</a></dd><dt>Ancestors</dt><dd><a href="#artifact-00000000-0000-0000-0000-000000000578">explorer.exe (PID 400)</a></dd><dt>Immediate children</dt><dd><a href="#artifact-00000000-0000-0000-0000-00000000058d">cmd.exe (PID 421)</a>, <a href="#artifact-00000000-0000-0000-0000-00000000058e">wscript.exe (PID 422)</a></dd>
 <dt>Connections</dt><dd><a href="#artifact-00000000-0000-0000-0000-000000000003">00000000-0000-0000-0000-000000000003</a></dd></dl>
 </article><article id="finding-d0a3d96b-4c7f-5044-bae5-60629b9f11cb">
 <span class="status high">high</span> <code>IRS-P005</code><h3>Office spawned script host</h3><p>A recognized Office basename directly parented a Windows script host with a temporally consistent link. Legitimate scripted workflows exist; basename evidence does not verify the publisher or characterize script contents.</p>
+<p>MITRE technique: T1059 Command and Scripting Interpreter</p>
+<h4>What to check next</h4><ol><li>Ask which document was open.</li><li>Find the script path in the command line.</li><li>Review the script as text without running it.</li></ol>
 
 <p>Artifacts: <a href="#artifact-00000000-0000-0000-0000-000000000582">00000000-0000-0000-0000-000000000582</a>, <a href="#artifact-00000000-0000-0000-0000-00000000058e">00000000-0000-0000-0000-00000000058e</a> · PIDs: 410, 422</p>
-<details><summary>Evidence · parent.created_at</summary><p>Captured parent creation time required for a temporally consistent tree link.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000582</code></p><pre>&#34;2026-09-17T14:00:01+00:00&#34;</pre></details><details><summary>Evidence · parent.executable</summary><p>Captured parent identity used for case-insensitive basename matching.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000582</code></p><pre>&#34;C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE&#34;</pre></details><details><summary>Evidence · child.created_at</summary><p>Captured child creation time required for a temporally consistent tree link.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058e</code></p><pre>&#34;2026-09-17T14:00:04+00:00&#34;</pre></details><details><summary>Evidence · child.executable</summary><p>Captured direct-child identity used for basename matching.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058e</code></p><pre>&#34;C:\\Windows\\System32\\wscript.exe&#34;</pre></details><details><summary>Evidence · relationship</summary><p>The deterministic tree linked both collected records directly.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058e</code></p><pre>&#34;direct child of PID 410&#34;</pre></details>
+<details><summary>Evidence · parent.created_at</summary><p>Captured parent creation time required for a temporally consistent tree link.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000582</code></p><pre>&#34;2026-09-17T14:00:01+00:00&#34;</pre></details><details><summary>Evidence · parent.executable</summary><p>Captured parent identity used for case-insensitive basename matching.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000582</code></p><pre>&#34;C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE&#34;</pre></details><details><summary>Evidence · child.command_line</summary><p>Captured child argv tokens preserved as evidence; no token was executed.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058e</code></p><pre>[
+  &#34;C:\\Windows\\System32\\wscript.exe&#34;,
+  &#34;C:\\IRSnapshotFixtures\\example.vbs&#34;
+]</pre></details><details><summary>Evidence · child.created_at</summary><p>Captured child creation time required for a temporally consistent tree link.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058e</code></p><pre>&#34;2026-09-17T14:00:04+00:00&#34;</pre></details><details><summary>Evidence · child.executable</summary><p>Captured direct-child identity used for basename matching.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058e</code></p><pre>&#34;C:\\Windows\\System32\\wscript.exe&#34;</pre></details><details><summary>Evidence · relationship</summary><p>The deterministic tree linked both collected records directly.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058e</code></p><pre>&#34;direct child of PID 410&#34;</pre></details>
 <h4>Correlation context</h4><p class="muted">Associations only; not additional findings or proof of historical ownership.</p><dl>
 <dt>Processes</dt><dd><a href="#artifact-00000000-0000-0000-0000-000000000582">WINWORD.EXE (PID 410)</a>, <a href="#artifact-00000000-0000-0000-0000-00000000058e">wscript.exe (PID 422)</a></dd><dt>Ancestors</dt><dd><a href="#artifact-00000000-0000-0000-0000-000000000578">explorer.exe (PID 400)</a></dd><dt>Immediate children</dt><dd><a href="#artifact-00000000-0000-0000-0000-00000000058c">powershell.exe (PID 420)</a>, <a href="#artifact-00000000-0000-0000-0000-00000000058d">cmd.exe (PID 421)</a></dd>
 <dt>Connections</dt><dd>none</dd></dl>
 </article><article id="finding-e012b803-804d-5d47-8c0d-fab8f6cd0013">
 <span class="status high">high</span> <code>IRS-P009</code><h3>Rundll32 JavaScript/mshtml form</h3><p>Rundll32 used an explicit JavaScript/mshtml RunHTMLApplication form. This rule does not match a normal DLL/export invocation and does not interpret or execute the later script data.</p>
+<p>MITRE technique: T1218.011 Rundll32</p>
+<h4>What to check next</h4><ol><li>Preserve the full command line.</li><li>Check the parent process.</li><li>Review connections and child processes.</li></ol>
 
 <p>Artifacts: <a href="#artifact-00000000-0000-0000-0000-0000000005a1">00000000-0000-0000-0000-0000000005a1</a> · PIDs: 441</p>
 <details><summary>Evidence · command_line</summary><p>Captured argv tokens preserved as evidence; no token was executed.</p><p>Artifact: <code>00000000-0000-0000-0000-0000000005a1</code></p><pre>[
@@ -104,6 +120,8 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
 <dt>Connections</dt><dd>none</dd></dl>
 </article><article id="finding-732dcb11-4857-5f33-a8d4-367d7b77d400">
 <span class="status high">high</span> <code>IRS-P010</code><h3>Regsvr32 remote scriptlet form</h3><p>Regsvr32 combined a remote /i: argument with scrobj.dll. Normal local component registration does not satisfy this form; the evidence still does not prove execution.</p>
+<p>MITRE technique: T1218.010 Regsvr32</p>
+<h4>What to check next</h4><ol><li>Record the remote address without opening it.</li><li>Check the parent process and user.</li><li>Search proxy or DNS logs for it.</li></ol>
 
 <p>Artifacts: <a href="#artifact-00000000-0000-0000-0000-0000000005a2">00000000-0000-0000-0000-0000000005a2</a> · PIDs: 442</p>
 <details><summary>Evidence · scriptlet_target</summary><p>A separate target token has the exact Windows basename scrobj.dll.</p><p>Artifact: <code>00000000-0000-0000-0000-0000000005a2</code></p><pre>&#34;scrobj.dll&#34;</pre></details><details><summary>Evidence · command_line</summary><p>Captured argv tokens preserved as evidence; no token was executed.</p><p>Artifact: <code>00000000-0000-0000-0000-0000000005a2</code></p><pre>[
@@ -119,6 +137,8 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
 <dt>Connections</dt><dd>none</dd></dl>
 </article><article id="finding-087fc8b0-f6eb-5e91-ab72-1f2040a3ac3a">
 <span class="status high">high</span> <code>IRS-R003</code><h3>Service executable in a user-writable directory</h3><p>A service command&#39;s explicit executable is in a conventional user-writable location identified from captured roots. This lexical heuristic does not establish an exploitable ACL or malicious service; development tools and per-user service software are plausible benign explanations.</p>
+<p>MITRE technique: T1543.003 Windows Service</p>
+<h4>What to check next</h4><ol><li>Identify the product that installed it.</li><li>Check the file&#39;s signature and folder permissions.</li><li>Review the service account and start type.</li></ol>
 
 <p>Artifacts: <a href="#artifact-00000000-0000-0000-0000-000000000005">00000000-0000-0000-0000-000000000005</a> · PIDs: none</p>
 <details><summary>Evidence · username</summary><p>Captured service account name; no SID or privilege is inferred.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000005</code></p><pre>&#34;LocalSystem&#34;</pre></details><details><summary>Evidence · name</summary><p>Captured service name.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000005</code></p><pre>&#34;ExampleService&#34;</pre></details><details><summary>Evidence · startup_type</summary><p>Captured service startup type.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000005</code></p><pre>&#34;automatic&#34;</pre></details><details><summary>Evidence · status</summary><p>Captured service status; it is not installation-time evidence.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000005</code></p><pre>&#34;stopped&#34;</pre></details><details><summary>Evidence · path_basis</summary><p>Lexical comparison against captured endpoint roots; this is not an ACL, publisher, or trust conclusion.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000005</code></p><pre>&#34;The normalized path is within a captured local_appdata root; this is a lexical location hint, not an ACL or trust decision.&#34;</pre></details><details><summary>Evidence · command</summary><p>Original service command; it was not executed or rewritten.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000005</code></p><pre>&#34;\&#34;C:\\Users\\ExampleUser\\AppData\\Local\\ExampleVendor\\example-service.exe\&#34; --synthetic&#34;</pre></details><details><summary>Evidence · interpreted_target</summary><p>The explicit executable or supported script target retained from evidence.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000005</code></p><pre>&#34;C:\\Users\\ExampleUser\\AppData\\Local\\ExampleVendor\\example-service.exe&#34;</pre></details><details><summary>Evidence · target_provenance</summary><p>The parser records how the target was obtained without executing it.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000005</code></p><pre>&#34;raw_command_executable&#34;</pre></details>
@@ -127,7 +147,11 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
 <dt>Connections</dt><dd>none</dd></dl>
 </article><article id="finding-44f7d2e3-c5b2-5a8b-8c27-d6804ddf5759">
 <span class="status medium">medium</span> <code>IRS-P001</code><h3>PowerShell encoded command</h3><p>A PowerShell host EncodedCommand option obscures casual inspection of the command. Legitimate automation can also use encoded commands, so review the surrounding workflow.</p>
-
+<p>MITRE technique: T1027.010 Command Obfuscation</p>
+<h4>What to check next</h4><ol><li>Read the decoded command and note any URLs, files or accounts.</li><li>Check the parent process and user.</li><li>Ask the owner whether a management tool or script runs it.</li></ol>
+<h4>Decoded command</h4><p class="note"><strong>Do not paste into PowerShell.</strong> Decoded from the captured command line. Not executed by IRSnapshot. This does not show that it ran, or that it is all that ran. May contain passwords; review before sharing.</p>
+<pre>
+Write-Output &#34;Synthetic fixture only&#34;</pre>
 <p>Artifacts: <a href="#artifact-00000000-0000-0000-0000-00000000058c">00000000-0000-0000-0000-00000000058c</a> · PIDs: 420</p>
 <details><summary>Evidence · command_line</summary><p>Captured argv tokens preserved as evidence; no token was executed.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058c</code></p><pre>[
   &#34;C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe&#34;,
@@ -136,7 +160,7 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
   &#34;VwByAGkAdABlAC0ATwB1AHQAcAB1AHQAIAAiAFMAeQBuAHQAaABlAHQAaQBjACAAZgBpAHgAdAB1AHIAZQAgAG8AbgBsAHkAIgA=&#34;,
   &#34;-WindowStyle&#34;,
   &#34;Hidden&#34;
-]</pre></details><details><summary>Evidence · executable</summary><p>Captured executable path; it is not a publisher or signature assertion.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058c</code></p><pre>&#34;C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe&#34;</pre></details><details><summary>Evidence · host_option</summary><p>Parsed PowerShell host option &#39;encodedcommand&#39; at argv index 2; its value remains opaque.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058c</code></p><pre>[
+]</pre></details><details><summary>Evidence · executable</summary><p>Captured executable path; it is not a publisher or signature assertion.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058c</code></p><pre>&#34;C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe&#34;</pre></details><details><summary>Evidence · host_option</summary><p>Parsed PowerShell host option &#39;encodedcommand&#39; at argv index 2; its value is shown as captured.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058c</code></p><pre>[
   &#34;-EncodedCommand&#34;,
   &#34;VwByAGkAdABlAC0ATwB1AHQAcAB1AHQAIAAiAFMAeQBuAHQAaABlAHQAaQBjACAAZgBpAHgAdAB1AHIAZQAgAG8AbgBsAHkAIgA=&#34;
 ]</pre></details>
@@ -145,14 +169,23 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
 <dt>Connections</dt><dd><a href="#artifact-00000000-0000-0000-0000-000000000003">00000000-0000-0000-0000-000000000003</a></dd></dl>
 </article><article id="finding-8e8092df-9ef3-5c75-a7bb-83458a7fc9b7">
 <span class="status medium">medium</span> <code>IRS-P004</code><h3>Office spawned command shell</h3><p>A recognized Office basename directly parented cmd.exe with a temporally consistent link. Legitimate Office automation can launch a shell; basename evidence does not verify the publisher or establish exploitation.</p>
+<p>MITRE technique: T1059.003 Windows Command Shell</p>
+<h4>What to check next</h4><ol><li>Ask which document or add-in was in use.</li><li>Read the cmd command line.</li><li>Review what cmd started.</li></ol>
 
 <p>Artifacts: <a href="#artifact-00000000-0000-0000-0000-000000000582">00000000-0000-0000-0000-000000000582</a>, <a href="#artifact-00000000-0000-0000-0000-00000000058d">00000000-0000-0000-0000-00000000058d</a> · PIDs: 410, 421</p>
-<details><summary>Evidence · parent.created_at</summary><p>Captured parent creation time required for a temporally consistent tree link.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000582</code></p><pre>&#34;2026-09-17T14:00:01+00:00&#34;</pre></details><details><summary>Evidence · parent.executable</summary><p>Captured parent identity used for case-insensitive basename matching.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000582</code></p><pre>&#34;C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE&#34;</pre></details><details><summary>Evidence · child.created_at</summary><p>Captured child creation time required for a temporally consistent tree link.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058d</code></p><pre>&#34;2026-09-17T14:00:03+00:00&#34;</pre></details><details><summary>Evidence · child.executable</summary><p>Captured direct-child identity used for basename matching.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058d</code></p><pre>&#34;C:\\Windows\\System32\\cmd.exe&#34;</pre></details><details><summary>Evidence · relationship</summary><p>The deterministic tree linked both collected records directly.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058d</code></p><pre>&#34;direct child of PID 410&#34;</pre></details>
+<details><summary>Evidence · parent.created_at</summary><p>Captured parent creation time required for a temporally consistent tree link.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000582</code></p><pre>&#34;2026-09-17T14:00:01+00:00&#34;</pre></details><details><summary>Evidence · parent.executable</summary><p>Captured parent identity used for case-insensitive basename matching.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000582</code></p><pre>&#34;C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE&#34;</pre></details><details><summary>Evidence · child.command_line</summary><p>Captured child argv tokens preserved as evidence; no token was executed.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058d</code></p><pre>[
+  &#34;C:\\Windows\\System32\\cmd.exe&#34;,
+  &#34;/c&#34;,
+  &#34;echo&#34;,
+  &#34;Synthetic fixture only&#34;
+]</pre></details><details><summary>Evidence · child.created_at</summary><p>Captured child creation time required for a temporally consistent tree link.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058d</code></p><pre>&#34;2026-09-17T14:00:03+00:00&#34;</pre></details><details><summary>Evidence · child.executable</summary><p>Captured direct-child identity used for basename matching.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058d</code></p><pre>&#34;C:\\Windows\\System32\\cmd.exe&#34;</pre></details><details><summary>Evidence · relationship</summary><p>The deterministic tree linked both collected records directly.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058d</code></p><pre>&#34;direct child of PID 410&#34;</pre></details>
 <h4>Correlation context</h4><p class="muted">Associations only; not additional findings or proof of historical ownership.</p><dl>
 <dt>Processes</dt><dd><a href="#artifact-00000000-0000-0000-0000-000000000582">WINWORD.EXE (PID 410)</a>, <a href="#artifact-00000000-0000-0000-0000-00000000058d">cmd.exe (PID 421)</a></dd><dt>Ancestors</dt><dd><a href="#artifact-00000000-0000-0000-0000-000000000578">explorer.exe (PID 400)</a></dd><dt>Immediate children</dt><dd><a href="#artifact-00000000-0000-0000-0000-00000000058c">powershell.exe (PID 420)</a>, <a href="#artifact-00000000-0000-0000-0000-00000000058e">wscript.exe (PID 422)</a></dd>
 <dt>Connections</dt><dd>none</dd></dl>
 </article><article id="finding-04cdf928-2109-52cb-83a4-189b3f8a98a3">
 <span class="status medium">medium</span> <code>IRS-P006</code><h3>Process executable in TEMP</h3><p>The captured executable path is in an identified TEMP directory. Installers and updaters commonly execute there, so the location warrants review but is not a trust conclusion.</p>
+
+<h4>What to check next</h4><ol><li>Check whether an install or update was running.</li><li>Check the file&#39;s signature and creation time.</li><li>Identify what started it.</li></ol>
 
 <p>Artifacts: <a href="#artifact-00000000-0000-0000-0000-000000000596">00000000-0000-0000-0000-000000000596</a> · PIDs: 430</p>
 <details><summary>Evidence · executable</summary><p>Captured executable path required by this location rule.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000596</code></p><pre>&#34;C:\\Users\\ExampleUser\\AppData\\Local\\Temp\\example-installer.exe&#34;</pre></details><details><summary>Evidence · path_basis</summary><p>Classifier basis; this makes no ACL, trust, or existence claim.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000596</code></p><pre>&#34;The normalized path is within a captured temp root; this is a lexical location hint, not an ACL or trust decision.&#34;</pre></details><details><summary>Evidence · normalized_path</summary><p>Lexically normalized Windows path derived only from captured context.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000596</code></p><pre>&#34;c:\\users\\exampleuser\\appdata\\local\\temp\\example-installer.exe&#34;</pre></details>
@@ -161,6 +194,8 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
 <dt>Connections</dt><dd>none</dd></dl>
 </article><article id="finding-88fc97da-e34f-5d70-bf68-7b8c57c26985">
 <span class="status medium">medium</span> <code>IRS-P008</code><h3>Certutil remote forced retrieval</h3><p>Certutil combined -urlcache and forced retrieval with a standalone HTTP(S) source. Legitimate certificate administration can fetch remote material, so review the source and workflow.</p>
+<p>MITRE technique: T1105 Ingress Tool Transfer</p>
+<h4>What to check next</h4><ol><li>Check the source address against approved sites without opening it.</li><li>Locate the output file and record its hash.</li><li>Identify who ran the command.</li></ol>
 
 <p>Artifacts: <a href="#artifact-00000000-0000-0000-0000-0000000005a0">00000000-0000-0000-0000-0000000005a0</a> · PIDs: 440</p>
 <details><summary>Evidence · command_line</summary><p>Captured argv tokens preserved as evidence; no token was executed.</p><p>Artifact: <code>00000000-0000-0000-0000-0000000005a0</code></p><pre>[
@@ -180,6 +215,8 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
 <dt>Connections</dt><dd>none</dd></dl>
 </article><article id="finding-f176aa58-0223-573f-a24b-2b7b96172e38">
 <span class="status medium">medium</span> <code>IRS-R001</code><h3>Run-key target in a user-writable directory</h3><p>A Run-key command has an explicit executable or supported script target in a conventional user-writable location identified from captured roots. This is a lexical heuristic; legitimate logon software can use the same locations.</p>
+<p>MITRE technique: T1547.001 Registry Run Keys / Startup Folder</p>
+<h4>What to check next</h4><ol><li>Confirm the program with the account owner.</li><li>Check the target&#39;s signature and creation time.</li><li>Check whether it is running now.</li></ol>
 
 <p>Artifacts: <a href="#artifact-00000000-0000-0000-0000-000000000008">00000000-0000-0000-0000-000000000008</a> · PIDs: none</p>
 <details><summary>Evidence · entry_name</summary><p>Captured Run-key value name.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000008</code></p><pre>&#34;ExampleStartup&#34;</pre></details><details><summary>Evidence · owner_sid</summary><p>Captured owner SID used only for owner-scoped environment expansion.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000008</code></p><pre>&#34;S-1-5-21-100-200-300-1001&#34;</pre></details><details><summary>Evidence · location</summary><p>Captured registry location and owner scope.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000008</code></p><pre>&#34;HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run&#34;</pre></details><details><summary>Evidence · path_basis</summary><p>Lexical comparison against captured endpoint roots; this is not an ACL, publisher, or trust conclusion.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000008</code></p><pre>&#34;The normalized path is within a captured appdata root; this is a lexical location hint, not an ACL or trust decision.&#34;</pre></details><details><summary>Evidence · command</summary><p>Original Run-key command; it was not executed or rewritten.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000008</code></p><pre>&#34;\&#34;%APPDATA%\\ExampleVendor\\startup.exe\&#34; --synthetic&#34;</pre></details><details><summary>Evidence · interpreted_target</summary><p>The explicit executable or supported script target retained from evidence.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000008</code></p><pre>&#34;%APPDATA%\\ExampleVendor\\startup.exe&#34;</pre></details><details><summary>Evidence · target_provenance</summary><p>The parser records how the target was obtained without executing it.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000008</code></p><pre>&#34;raw_command_executable&#34;</pre></details>
@@ -188,6 +225,8 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
 <dt>Connections</dt><dd>none</dd></dl>
 </article><article id="finding-b11b19bc-012b-59a9-bc56-0c61dc82687b">
 <span class="status medium">medium</span> <code>IRS-R002</code><h3>Scheduled-task target in AppData or TEMP</h3><p>One or more scheduled-task actions have an explicit executable or supported script target in conventional AppData or TEMP locations identified from captured roots. This is a lexical heuristic; legitimate per-user automation can use these locations.</p>
+<p>MITRE technique: T1053.005 Scheduled Task</p>
+<h4>What to check next</h4><ol><li>Review the task&#39;s author, triggers and account.</li><li>Inspect the target file.</li><li>Check task history for past runs.</li></ol>
 
 <p>Artifacts: <a href="#artifact-00000000-0000-0000-0000-000000000006">00000000-0000-0000-0000-000000000006</a> · PIDs: none</p>
 <details><summary>Evidence · enabled</summary><p>Captured enabled state; disabled tasks remain inventory and findings.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000006</code></p><pre>false</pre></details><details><summary>Evidence · task_path</summary><p>Captured full task namespace path.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000006</code></p><pre>&#34;\\Examples\\&#34;</pre></details><details><summary>Evidence · name</summary><p>Captured task name.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000006</code></p><pre>&#34;ExampleTask&#34;</pre></details><details><summary>Evidence · principal</summary><p>Captured task principal; no SID is inferred from this name.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000006</code></p><pre>&#34;ExampleUser&#34;</pre></details><details><summary>Evidence · state</summary><p>Captured task state; it is not evidence that the task ran.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000006</code></p><pre>&#34;Disabled&#34;</pre></details><details><summary>Evidence · actions[0].path_basis</summary><p>Lexical comparison against captured endpoint roots; this is not an ACL, publisher, or trust conclusion.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000006</code></p><pre>&#34;The normalized path is within a captured appdata root; this is a lexical location hint, not an ACL or trust decision.&#34;</pre></details><details><summary>Evidence · actions[1].path_basis</summary><p>Lexical comparison against captured endpoint roots; this is not an ACL, publisher, or trust conclusion.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000006</code></p><pre>&#34;The normalized path is within a captured temp root; this is a lexical location hint, not an ACL or trust decision.&#34;</pre></details><details><summary>Evidence · actions[0].executable</summary><p>Original separately collected task executable field.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000006</code></p><pre>&#34;C:\\Users\\ExampleUser\\AppData\\Roaming\\ExampleVendor\\scheduled.exe&#34;</pre></details><details><summary>Evidence · actions[1].executable</summary><p>Original separately collected task executable field.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000006</code></p><pre>&#34;C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe&#34;</pre></details><details><summary>Evidence · actions[0].arguments</summary><p>Original task argument string; it was not executed.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000006</code></p><pre>&#34;--synthetic&#34;</pre></details><details><summary>Evidence · actions[1].arguments</summary><p>Original task argument string; it was not executed.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000006</code></p><pre>&#34;-NoProfile -File \&#34;C:\\Users\\ExampleUser\\AppData\\Local\\Temp\\example script.ps1\&#34;&#34;</pre></details><details><summary>Evidence · actions[0].target</summary><p>The explicit executable or supported script target retained from evidence.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000006</code></p><pre>&#34;C:\\Users\\ExampleUser\\AppData\\Roaming\\ExampleVendor\\scheduled.exe&#34;</pre></details><details><summary>Evidence · actions[1].target</summary><p>The explicit executable or supported script target retained from evidence.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000006</code></p><pre>&#34;C:\\Users\\ExampleUser\\AppData\\Local\\Temp\\example script.ps1&#34;</pre></details><details><summary>Evidence · actions[0].target_provenance</summary><p>The parser records how the target was obtained without executing it.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000006</code></p><pre>&#34;task_action_executable&#34;</pre></details><details><summary>Evidence · actions[1].target_provenance</summary><p>The parser records how the target was obtained without executing it.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000006</code></p><pre>&#34;powershell_file&#34;</pre></details><details><summary>Evidence · actions[0].index</summary><p>Zero-based index of this matching action in captured order.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000006</code></p><pre>0</pre></details><details><summary>Evidence · actions[1].index</summary><p>Zero-based index of this matching action in captured order.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000006</code></p><pre>1</pre></details>
@@ -196,6 +235,8 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
 <dt>Connections</dt><dd>none</dd></dl>
 </article><article id="finding-80318a62-4c83-58a6-b14f-05b6a0204841">
 <span class="status low">low</span> <code>IRS-P002</code><h3>PowerShell hidden window</h3><p>A PowerShell host explicitly requested a hidden window. Legitimate background automation also uses hidden windows, so this is a review hint rather than a verdict.</p>
+<p>MITRE technique: T1564.003 Hidden Window</p>
+<h4>What to check next</h4><ol><li>Read the full command line, and the decoded text under IRS-P001 if present.</li><li>Check what started it.</li><li>Look for a matching scheduled task or logon script.</li></ol>
 
 <p>Artifacts: <a href="#artifact-00000000-0000-0000-0000-00000000058c">00000000-0000-0000-0000-00000000058c</a> · PIDs: 420</p>
 <details><summary>Evidence · command_line</summary><p>Captured argv tokens preserved as evidence; no token was executed.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058c</code></p><pre>[
@@ -205,7 +246,7 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
   &#34;VwByAGkAdABlAC0ATwB1AHQAcAB1AHQAIAAiAFMAeQBuAHQAaABlAHQAaQBjACAAZgBpAHgAdAB1AHIAZQAgAG8AbgBsAHkAIgA=&#34;,
   &#34;-WindowStyle&#34;,
   &#34;Hidden&#34;
-]</pre></details><details><summary>Evidence · executable</summary><p>Captured executable path; it is not a publisher or signature assertion.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058c</code></p><pre>&#34;C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe&#34;</pre></details><details><summary>Evidence · host_option</summary><p>Parsed PowerShell host option &#39;windowstyle&#39; at argv index 4; its value remains opaque.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058c</code></p><pre>[
+]</pre></details><details><summary>Evidence · executable</summary><p>Captured executable path; it is not a publisher or signature assertion.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058c</code></p><pre>&#34;C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe&#34;</pre></details><details><summary>Evidence · host_option</summary><p>Parsed PowerShell host option &#39;windowstyle&#39; at argv index 4; its value is shown as captured.</p><p>Artifact: <code>00000000-0000-0000-0000-00000000058c</code></p><pre>[
   &#34;-WindowStyle&#34;,
   &#34;Hidden&#34;
 ]</pre></details>
@@ -214,6 +255,8 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
 <dt>Connections</dt><dd><a href="#artifact-00000000-0000-0000-0000-000000000003">00000000-0000-0000-0000-000000000003</a></dd></dl>
 </article><article id="finding-55ecfe38-312d-587e-97ae-4a1560f2527e">
 <span class="status low">low</span> <code>IRS-P007</code><h3>Process executable in AppData</h3><p>The captured executable is in AppData, outside the conventional Local AppData Programs subtree and any more-specific TEMP classification. Legitimate per-user applications commonly use AppData; this lexical heuristic does not measure trust or ACLs.</p>
+
+<h4>What to check next</h4><ol><li>Identify the application and whether the user installed it.</li><li>Check the file&#39;s signature.</li><li>Look for a startup entry pointing to it.</li></ol>
 
 <p>Artifacts: <a href="#artifact-00000000-0000-0000-0000-000000000597">00000000-0000-0000-0000-000000000597</a> · PIDs: 431</p>
 <details><summary>Evidence · executable</summary><p>Captured executable path required by this location rule.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000597</code></p><pre>&#34;C:\\Users\\ExampleUser\\AppData\\Roaming\\ExampleVendor\\example-agent.exe&#34;</pre></details><details><summary>Evidence · path_basis</summary><p>Classifier basis; this makes no ACL, trust, or existence claim.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000597</code></p><pre>&#34;The normalized path is within a captured appdata root; this is a lexical location hint, not an ACL or trust decision.&#34;</pre></details><details><summary>Evidence · normalized_path</summary><p>Lexically normalized Windows path derived only from captured context.</p><p>Artifact: <code>00000000-0000-0000-0000-000000000597</code></p><pre>&#34;c:\\users\\exampleuser\\appdata\\roaming\\examplevendor\\example-agent.exe&#34;</pre></details>
@@ -740,9 +783,9 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
   ]
 }</pre></details>
 <details><summary>Complete analysis relationships and metadata</summary><pre>{
-  &#34;schema_version&#34;: &#34;1.0&#34;,
+  &#34;schema_version&#34;: &#34;1.1&#34;,
   &#34;snapshot_id&#34;: &#34;00000000-0000-0000-0000-0000000000c8&#34;,
-  &#34;ruleset_version&#34;: &#34;1.0.0&#34;,
+  &#34;ruleset_version&#34;: &#34;1.1.0&#34;,
   &#34;complete&#34;: true,
   &#34;findings&#34;: [
     {
@@ -774,6 +817,19 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
         },
         {
           &#34;artifact_id&#34;: &#34;00000000-0000-0000-0000-00000000058c&#34;,
+          &#34;field&#34;: &#34;child.command_line&#34;,
+          &#34;value&#34;: [
+            &#34;C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe&#34;,
+            &#34;-NoProfile&#34;,
+            &#34;-EncodedCommand&#34;,
+            &#34;VwByAGkAdABlAC0ATwB1AHQAcAB1AHQAIAAiAFMAeQBuAHQAaABlAHQAaQBjACAAZgBpAHgAdAB1AHIAZQAgAG8AbgBsAHkAIgA=&#34;,
+            &#34;-WindowStyle&#34;,
+            &#34;Hidden&#34;
+          ],
+          &#34;explanation&#34;: &#34;Captured child argv tokens preserved as evidence; no token was executed.&#34;
+        },
+        {
+          &#34;artifact_id&#34;: &#34;00000000-0000-0000-0000-00000000058c&#34;,
           &#34;field&#34;: &#34;child.created_at&#34;,
           &#34;value&#34;: &#34;2026-09-17T14:00:02+00:00&#34;,
           &#34;explanation&#34;: &#34;Captured child creation time required for a temporally consistent tree link.&#34;
@@ -791,7 +847,12 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
           &#34;explanation&#34;: &#34;The deterministic tree linked both collected records directly.&#34;
         }
       ],
-      &#34;mitre_technique&#34;: null
+      &#34;mitre_technique&#34;: &#34;T1059.001 PowerShell&#34;,
+      &#34;next_steps&#34;: [
+        &#34;Ask the user which document was open and where it came from.&#34;,
+        &#34;Read the PowerShell command line.&#34;,
+        &#34;Review its child processes and connections.&#34;
+      ]
     },
     {
       &#34;finding_id&#34;: &#34;d0a3d96b-4c7f-5044-bae5-60629b9f11cb&#34;,
@@ -822,6 +883,15 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
         },
         {
           &#34;artifact_id&#34;: &#34;00000000-0000-0000-0000-00000000058e&#34;,
+          &#34;field&#34;: &#34;child.command_line&#34;,
+          &#34;value&#34;: [
+            &#34;C:\\Windows\\System32\\wscript.exe&#34;,
+            &#34;C:\\IRSnapshotFixtures\\example.vbs&#34;
+          ],
+          &#34;explanation&#34;: &#34;Captured child argv tokens preserved as evidence; no token was executed.&#34;
+        },
+        {
+          &#34;artifact_id&#34;: &#34;00000000-0000-0000-0000-00000000058e&#34;,
           &#34;field&#34;: &#34;child.created_at&#34;,
           &#34;value&#34;: &#34;2026-09-17T14:00:04+00:00&#34;,
           &#34;explanation&#34;: &#34;Captured child creation time required for a temporally consistent tree link.&#34;
@@ -839,7 +909,12 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
           &#34;explanation&#34;: &#34;The deterministic tree linked both collected records directly.&#34;
         }
       ],
-      &#34;mitre_technique&#34;: null
+      &#34;mitre_technique&#34;: &#34;T1059 Command and Scripting Interpreter&#34;,
+      &#34;next_steps&#34;: [
+        &#34;Ask which document was open.&#34;,
+        &#34;Find the script path in the command line.&#34;,
+        &#34;Review the script as text without running it.&#34;
+      ]
     },
     {
       &#34;finding_id&#34;: &#34;e012b803-804d-5d47-8c0d-fab8f6cd0013&#34;,
@@ -876,7 +951,12 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
           &#34;explanation&#34;: &#34;The explicit script-oriented pattern occupies argv index 1.&#34;
         }
       ],
-      &#34;mitre_technique&#34;: null
+      &#34;mitre_technique&#34;: &#34;T1218.011 Rundll32&#34;,
+      &#34;next_steps&#34;: [
+        &#34;Preserve the full command line.&#34;,
+        &#34;Check the parent process.&#34;,
+        &#34;Review connections and child processes.&#34;
+      ]
     },
     {
       &#34;finding_id&#34;: &#34;732dcb11-4857-5f33-a8d4-367d7b77d400&#34;,
@@ -923,7 +1003,12 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
           &#34;explanation&#34;: &#34;Inline /i: argument contains a standalone HTTP(S) value.&#34;
         }
       ],
-      &#34;mitre_technique&#34;: null
+      &#34;mitre_technique&#34;: &#34;T1218.010 Regsvr32&#34;,
+      &#34;next_steps&#34;: [
+        &#34;Record the remote address without opening it.&#34;,
+        &#34;Check the parent process and user.&#34;,
+        &#34;Search proxy or DNS logs for it.&#34;
+      ]
     },
     {
       &#34;finding_id&#34;: &#34;087fc8b0-f6eb-5e91-ab72-1f2040a3ac3a&#34;,
@@ -985,7 +1070,12 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
           &#34;explanation&#34;: &#34;The parser records how the target was obtained without executing it.&#34;
         }
       ],
-      &#34;mitre_technique&#34;: null
+      &#34;mitre_technique&#34;: &#34;T1543.003 Windows Service&#34;,
+      &#34;next_steps&#34;: [
+        &#34;Identify the product that installed it.&#34;,
+        &#34;Check the file&#39;s signature and folder permissions.&#34;,
+        &#34;Review the service account and start type.&#34;
+      ]
     },
     {
       &#34;finding_id&#34;: &#34;44f7d2e3-c5b2-5a8b-8c27-d6804ddf5759&#34;,
@@ -1021,15 +1111,26 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
         },
         {
           &#34;artifact_id&#34;: &#34;00000000-0000-0000-0000-00000000058c&#34;,
+          &#34;field&#34;: &#34;decoded_command&#34;,
+          &#34;value&#34;: &#34;Write-Output \&#34;Synthetic fixture only\&#34;&#34;,
+          &#34;explanation&#34;: &#34;Decoded from the captured command line. Not executed by IRSnapshot. This does not show that it ran, or that it is all that ran. May contain passwords; review before sharing.&#34;
+        },
+        {
+          &#34;artifact_id&#34;: &#34;00000000-0000-0000-0000-00000000058c&#34;,
           &#34;field&#34;: &#34;host_option&#34;,
           &#34;value&#34;: [
             &#34;-EncodedCommand&#34;,
             &#34;VwByAGkAdABlAC0ATwB1AHQAcAB1AHQAIAAiAFMAeQBuAHQAaABlAHQAaQBjACAAZgBpAHgAdAB1AHIAZQAgAG8AbgBsAHkAIgA=&#34;
           ],
-          &#34;explanation&#34;: &#34;Parsed PowerShell host option &#39;encodedcommand&#39; at argv index 2; its value remains opaque.&#34;
+          &#34;explanation&#34;: &#34;Parsed PowerShell host option &#39;encodedcommand&#39; at argv index 2; its value is shown as captured.&#34;
         }
       ],
-      &#34;mitre_technique&#34;: null
+      &#34;mitre_technique&#34;: &#34;T1027.010 Command Obfuscation&#34;,
+      &#34;next_steps&#34;: [
+        &#34;Read the decoded command and note any URLs, files or accounts.&#34;,
+        &#34;Check the parent process and user.&#34;,
+        &#34;Ask the owner whether a management tool or script runs it.&#34;
+      ]
     },
     {
       &#34;finding_id&#34;: &#34;8e8092df-9ef3-5c75-a7bb-83458a7fc9b7&#34;,
@@ -1060,6 +1161,17 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
         },
         {
           &#34;artifact_id&#34;: &#34;00000000-0000-0000-0000-00000000058d&#34;,
+          &#34;field&#34;: &#34;child.command_line&#34;,
+          &#34;value&#34;: [
+            &#34;C:\\Windows\\System32\\cmd.exe&#34;,
+            &#34;/c&#34;,
+            &#34;echo&#34;,
+            &#34;Synthetic fixture only&#34;
+          ],
+          &#34;explanation&#34;: &#34;Captured child argv tokens preserved as evidence; no token was executed.&#34;
+        },
+        {
+          &#34;artifact_id&#34;: &#34;00000000-0000-0000-0000-00000000058d&#34;,
           &#34;field&#34;: &#34;child.created_at&#34;,
           &#34;value&#34;: &#34;2026-09-17T14:00:03+00:00&#34;,
           &#34;explanation&#34;: &#34;Captured child creation time required for a temporally consistent tree link.&#34;
@@ -1077,7 +1189,12 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
           &#34;explanation&#34;: &#34;The deterministic tree linked both collected records directly.&#34;
         }
       ],
-      &#34;mitre_technique&#34;: null
+      &#34;mitre_technique&#34;: &#34;T1059.003 Windows Command Shell&#34;,
+      &#34;next_steps&#34;: [
+        &#34;Ask which document or add-in was in use.&#34;,
+        &#34;Read the cmd command line.&#34;,
+        &#34;Review what cmd started.&#34;
+      ]
     },
     {
       &#34;finding_id&#34;: &#34;04cdf928-2109-52cb-83a4-189b3f8a98a3&#34;,
@@ -1111,7 +1228,12 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
           &#34;explanation&#34;: &#34;Lexically normalized Windows path derived only from captured context.&#34;
         }
       ],
-      &#34;mitre_technique&#34;: null
+      &#34;mitre_technique&#34;: null,
+      &#34;next_steps&#34;: [
+        &#34;Check whether an install or update was running.&#34;,
+        &#34;Check the file&#39;s signature and creation time.&#34;,
+        &#34;Identify what started it.&#34;
+      ]
     },
     {
       &#34;finding_id&#34;: &#34;88fc97da-e34f-5d70-bf68-7b8c57c26985&#34;,
@@ -1162,7 +1284,12 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
           &#34;explanation&#34;: &#34;Standalone HTTP(S) URLCache positional source after supported no-value flags.&#34;
         }
       ],
-      &#34;mitre_technique&#34;: null
+      &#34;mitre_technique&#34;: &#34;T1105 Ingress Tool Transfer&#34;,
+      &#34;next_steps&#34;: [
+        &#34;Check the source address against approved sites without opening it.&#34;,
+        &#34;Locate the output file and record its hash.&#34;,
+        &#34;Identify who ran the command.&#34;
+      ]
     },
     {
       &#34;finding_id&#34;: &#34;f176aa58-0223-573f-a24b-2b7b96172e38&#34;,
@@ -1218,7 +1345,12 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
           &#34;explanation&#34;: &#34;The parser records how the target was obtained without executing it.&#34;
         }
       ],
-      &#34;mitre_technique&#34;: null
+      &#34;mitre_technique&#34;: &#34;T1547.001 Registry Run Keys / Startup Folder&#34;,
+      &#34;next_steps&#34;: [
+        &#34;Confirm the program with the account owner.&#34;,
+        &#34;Check the target&#39;s signature and creation time.&#34;,
+        &#34;Check whether it is running now.&#34;
+      ]
     },
     {
       &#34;finding_id&#34;: &#34;b11b19bc-012b-59a9-bc56-0c61dc82687b&#34;,
@@ -1334,7 +1466,12 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
           &#34;explanation&#34;: &#34;Zero-based index of this matching action in captured order.&#34;
         }
       ],
-      &#34;mitre_technique&#34;: null
+      &#34;mitre_technique&#34;: &#34;T1053.005 Scheduled Task&#34;,
+      &#34;next_steps&#34;: [
+        &#34;Review the task&#39;s author, triggers and account.&#34;,
+        &#34;Inspect the target file.&#34;,
+        &#34;Check task history for past runs.&#34;
+      ]
     },
     {
       &#34;finding_id&#34;: &#34;80318a62-4c83-58a6-b14f-05b6a0204841&#34;,
@@ -1375,10 +1512,15 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
             &#34;-WindowStyle&#34;,
             &#34;Hidden&#34;
           ],
-          &#34;explanation&#34;: &#34;Parsed PowerShell host option &#39;windowstyle&#39; at argv index 4; its value remains opaque.&#34;
+          &#34;explanation&#34;: &#34;Parsed PowerShell host option &#39;windowstyle&#39; at argv index 4; its value is shown as captured.&#34;
         }
       ],
-      &#34;mitre_technique&#34;: null
+      &#34;mitre_technique&#34;: &#34;T1564.003 Hidden Window&#34;,
+      &#34;next_steps&#34;: [
+        &#34;Read the full command line, and the decoded text under IRS-P001 if present.&#34;,
+        &#34;Check what started it.&#34;,
+        &#34;Look for a matching scheduled task or logon script.&#34;
+      ]
     },
     {
       &#34;finding_id&#34;: &#34;55ecfe38-312d-587e-97ae-4a1560f2527e&#34;,
@@ -1412,7 +1554,12 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
           &#34;explanation&#34;: &#34;Lexically normalized Windows path derived only from captured context.&#34;
         }
       ],
-      &#34;mitre_technique&#34;: null
+      &#34;mitre_technique&#34;: null,
+      &#34;next_steps&#34;: [
+        &#34;Identify the application and whether the user installed it.&#34;,
+        &#34;Check the file&#39;s signature.&#34;,
+        &#34;Look for a startup entry pointing to it.&#34;
+      ]
     }
   ],
   &#34;process_tree&#34;: {

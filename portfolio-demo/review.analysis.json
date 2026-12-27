@@ -471,9 +471,9 @@
     ]
   },
   "analysis": {
-    "schema_version": "1.0",
+    "schema_version": "1.1",
     "snapshot_id": "00000000-0000-0000-0000-0000000000c8",
-    "ruleset_version": "1.0.0",
+    "ruleset_version": "1.1.0",
     "complete": true,
     "findings": [
       {
@@ -505,6 +505,19 @@
           },
           {
             "artifact_id": "00000000-0000-0000-0000-00000000058c",
+            "field": "child.command_line",
+            "value": [
+              "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+              "-NoProfile",
+              "-EncodedCommand",
+              "VwByAGkAdABlAC0ATwB1AHQAcAB1AHQAIAAiAFMAeQBuAHQAaABlAHQAaQBjACAAZgBpAHgAdAB1AHIAZQAgAG8AbgBsAHkAIgA=",
+              "-WindowStyle",
+              "Hidden"
+            ],
+            "explanation": "Captured child argv tokens preserved as evidence; no token was executed."
+          },
+          {
+            "artifact_id": "00000000-0000-0000-0000-00000000058c",
             "field": "child.created_at",
             "value": "2026-09-17T14:00:02+00:00",
             "explanation": "Captured child creation time required for a temporally consistent tree link."
@@ -522,7 +535,12 @@
             "explanation": "The deterministic tree linked both collected records directly."
           }
         ],
-        "mitre_technique": null
+        "mitre_technique": "T1059.001 PowerShell",
+        "next_steps": [
+          "Ask the user which document was open and where it came from.",
+          "Read the PowerShell command line.",
+          "Review its child processes and connections."
+        ]
       },
       {
         "finding_id": "d0a3d96b-4c7f-5044-bae5-60629b9f11cb",
@@ -553,6 +571,15 @@
           },
           {
             "artifact_id": "00000000-0000-0000-0000-00000000058e",
+            "field": "child.command_line",
+            "value": [
+              "C:\\Windows\\System32\\wscript.exe",
+              "C:\\IRSnapshotFixtures\\example.vbs"
+            ],
+            "explanation": "Captured child argv tokens preserved as evidence; no token was executed."
+          },
+          {
+            "artifact_id": "00000000-0000-0000-0000-00000000058e",
             "field": "child.created_at",
             "value": "2026-09-17T14:00:04+00:00",
             "explanation": "Captured child creation time required for a temporally consistent tree link."
@@ -570,7 +597,12 @@
             "explanation": "The deterministic tree linked both collected records directly."
           }
         ],
-        "mitre_technique": null
+        "mitre_technique": "T1059 Command and Scripting Interpreter",
+        "next_steps": [
+          "Ask which document was open.",
+          "Find the script path in the command line.",
+          "Review the script as text without running it."
+        ]
       },
       {
         "finding_id": "e012b803-804d-5d47-8c0d-fab8f6cd0013",
@@ -607,7 +639,12 @@
             "explanation": "The explicit script-oriented pattern occupies argv index 1."
           }
         ],
-        "mitre_technique": null
+        "mitre_technique": "T1218.011 Rundll32",
+        "next_steps": [
+          "Preserve the full command line.",
+          "Check the parent process.",
+          "Review connections and child processes."
+        ]
       },
       {
         "finding_id": "732dcb11-4857-5f33-a8d4-367d7b77d400",
@@ -654,7 +691,12 @@
             "explanation": "Inline /i: argument contains a standalone HTTP(S) value."
           }
         ],
-        "mitre_technique": null
+        "mitre_technique": "T1218.010 Regsvr32",
+        "next_steps": [
+          "Record the remote address without opening it.",
+          "Check the parent process and user.",
+          "Search proxy or DNS logs for it."
+        ]
       },
       {
         "finding_id": "087fc8b0-f6eb-5e91-ab72-1f2040a3ac3a",
@@ -716,7 +758,12 @@
             "explanation": "The parser records how the target was obtained without executing it."
           }
         ],
-        "mitre_technique": null
+        "mitre_technique": "T1543.003 Windows Service",
+        "next_steps": [
+          "Identify the product that installed it.",
+          "Check the file's signature and folder permissions.",
+          "Review the service account and start type."
+        ]
       },
       {
         "finding_id": "44f7d2e3-c5b2-5a8b-8c27-d6804ddf5759",
@@ -752,15 +799,26 @@
           },
           {
             "artifact_id": "00000000-0000-0000-0000-00000000058c",
+            "field": "decoded_command",
+            "value": "Write-Output \"Synthetic fixture only\"",
+            "explanation": "Decoded from the captured command line. Not executed by IRSnapshot. This does not show that it ran, or that it is all that ran. May contain passwords; review before sharing."
+          },
+          {
+            "artifact_id": "00000000-0000-0000-0000-00000000058c",
             "field": "host_option",
             "value": [
               "-EncodedCommand",
               "VwByAGkAdABlAC0ATwB1AHQAcAB1AHQAIAAiAFMAeQBuAHQAaABlAHQAaQBjACAAZgBpAHgAdAB1AHIAZQAgAG8AbgBsAHkAIgA="
             ],
-            "explanation": "Parsed PowerShell host option 'encodedcommand' at argv index 2; its value remains opaque."
+            "explanation": "Parsed PowerShell host option 'encodedcommand' at argv index 2; its value is shown as captured."
           }
         ],
-        "mitre_technique": null
+        "mitre_technique": "T1027.010 Command Obfuscation",
+        "next_steps": [
+          "Read the decoded command and note any URLs, files or accounts.",
+          "Check the parent process and user.",
+          "Ask the owner whether a management tool or script runs it."
+        ]
       },
       {
         "finding_id": "8e8092df-9ef3-5c75-a7bb-83458a7fc9b7",
@@ -791,6 +849,17 @@
           },
           {
             "artifact_id": "00000000-0000-0000-0000-00000000058d",
+            "field": "child.command_line",
+            "value": [
+              "C:\\Windows\\System32\\cmd.exe",
+              "/c",
+              "echo",
+              "Synthetic fixture only"
+            ],
+            "explanation": "Captured child argv tokens preserved as evidence; no token was executed."
+          },
+          {
+            "artifact_id": "00000000-0000-0000-0000-00000000058d",
             "field": "child.created_at",
             "value": "2026-09-17T14:00:03+00:00",
             "explanation": "Captured child creation time required for a temporally consistent tree link."
@@ -808,7 +877,12 @@
             "explanation": "The deterministic tree linked both collected records directly."
           }
         ],
-        "mitre_technique": null
+        "mitre_technique": "T1059.003 Windows Command Shell",
+        "next_steps": [
+          "Ask which document or add-in was in use.",
+          "Read the cmd command line.",
+          "Review what cmd started."
+        ]
       },
       {
         "finding_id": "04cdf928-2109-52cb-83a4-189b3f8a98a3",
@@ -842,7 +916,12 @@
             "explanation": "Lexically normalized Windows path derived only from captured context."
           }
         ],
-        "mitre_technique": null
+        "mitre_technique": null,
+        "next_steps": [
+          "Check whether an install or update was running.",
+          "Check the file's signature and creation time.",
+          "Identify what started it."
+        ]
       },
       {
         "finding_id": "88fc97da-e34f-5d70-bf68-7b8c57c26985",
@@ -893,7 +972,12 @@
             "explanation": "Standalone HTTP(S) URLCache positional source after supported no-value flags."
           }
         ],
-        "mitre_technique": null
+        "mitre_technique": "T1105 Ingress Tool Transfer",
+        "next_steps": [
+          "Check the source address against approved sites without opening it.",
+          "Locate the output file and record its hash.",
+          "Identify who ran the command."
+        ]
       },
       {
         "finding_id": "f176aa58-0223-573f-a24b-2b7b96172e38",
@@ -949,7 +1033,12 @@
             "explanation": "The parser records how the target was obtained without executing it."
           }
         ],
-        "mitre_technique": null
+        "mitre_technique": "T1547.001 Registry Run Keys / Startup Folder",
+        "next_steps": [
+          "Confirm the program with the account owner.",
+          "Check the target's signature and creation time.",
+          "Check whether it is running now."
+        ]
       },
       {
         "finding_id": "b11b19bc-012b-59a9-bc56-0c61dc82687b",
@@ -1065,7 +1154,12 @@
             "explanation": "Zero-based index of this matching action in captured order."
           }
         ],
-        "mitre_technique": null
+        "mitre_technique": "T1053.005 Scheduled Task",
+        "next_steps": [
+          "Review the task's author, triggers and account.",
+          "Inspect the target file.",
+          "Check task history for past runs."
+        ]
       },
       {
         "finding_id": "80318a62-4c83-58a6-b14f-05b6a0204841",
@@ -1106,10 +1200,15 @@
               "-WindowStyle",
               "Hidden"
             ],
-            "explanation": "Parsed PowerShell host option 'windowstyle' at argv index 4; its value remains opaque."
+            "explanation": "Parsed PowerShell host option 'windowstyle' at argv index 4; its value is shown as captured."
           }
         ],
-        "mitre_technique": null
+        "mitre_technique": "T1564.003 Hidden Window",
+        "next_steps": [
+          "Read the full command line, and the decoded text under IRS-P001 if present.",
+          "Check what started it.",
+          "Look for a matching scheduled task or logon script."
+        ]
       },
       {
         "finding_id": "55ecfe38-312d-587e-97ae-4a1560f2527e",
@@ -1143,7 +1242,12 @@
             "explanation": "Lexically normalized Windows path derived only from captured context."
           }
         ],
-        "mitre_technique": null
+        "mitre_technique": null,
+        "next_steps": [
+          "Identify the application and whether the user installed it.",
+          "Check the file's signature.",
+          "Look for a startup entry pointing to it."
+        ]
       }
     ],
     "process_tree": {

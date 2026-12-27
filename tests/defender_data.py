@@ -1,4 +1,4 @@
-"""Defender evidence shared by the tests. Everything is made up, except the values in RECORDED and ALLOWED_RECORDED."""
+"""Defender evidence shared by the tests. Everything is made up, except the values in the RECORDED constants."""
 from uuid import UUID
 
 STATUS = dict(kind='status', artifact_id=str(UUID(int=8000)), service='running', running_mode='Normal',
@@ -44,6 +44,10 @@ RECORDED = [
                                   (17463, 'Tool:Win32/EICAR_Test_File', 'second.txt'))]
 ALLOWED_RECORDED = [dict(threat_id=17463, threat_name='Tool:Win32/EICAR_Test_File', action_id=6),
                     dict(threat_id=2147519003, threat_name='Virus:DOS/EICAR_Test_File', action_id=6)]
+# The same file after it was quarantined (status 3) and restored. The restore was 26 seconds after changed_at.
+RESTORED_RECORDED = dict(status_id=7, action_succeeded=True, additional_actions=0, is_active=False, did_execute=False,
+                         process_name='Unknown', threat_id=2147519003, threat_name='Virus:DOS/EICAR_Test_File',
+                         resources=[f'file:_{_FILE}copy.txt'])
 
 
 def add_defender(data, records=(), run_status='ok', issues=(), elevated=True, status=True, **fields):

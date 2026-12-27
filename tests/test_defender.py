@@ -6,8 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from uuid import UUID
 
-from defender_data import (ALLOWED_RECORDED, NOT_READ, NOTHING, RECORDED, REMOVED_CASES, add_defender, allowed,
-                           detection)
+from defender_data import (ALLOWED_RECORDED, NOT_READ, NOTHING, RECORDED, REMOVED_CASES, RESTORED_RECORDED,
+                           add_defender, allowed, detection)
 import psutil
 from pydantic import ValidationError
 import pytest
@@ -111,6 +111,12 @@ def test_only_a_confirmed_removal_counts_as_removed(data, fields, expected):
     *[([detection(1, **fields, **OPEN), detection(2, changed_at='2026-09-17T11:00:00Z', **fields)], [2], []) for fields in (
         {'resources': []}, {'resources': ['']}, {'resources': ['C:\\a\ufffd']}, {'text_shortened': True},
         {'resources_left_out': 1}, {'threat_id': None})],
+    # A restored or allowed file can be back later than its record says, so no other record hides it.
+    *[([detection(1, status_id=status, changed_at=first), detection(2, changed_at=second)], [2], [])
+      for status in (5, 7) for first, second in (
+          ('2026-09-17T10:00:00Z', '2026-09-17T11:00:00Z'), ('2026-09-17T11:00:00Z', '2026-09-17T10:00:00Z'),
+          ('2026-09-17T10:00:00Z', '2026-09-17T10:00:00Z'), (None, '2026-09-17T10:00:00Z'),
+          ('2026-09-17T10:00:00Z', None))],
     # Other files or another threat are another group.
     ([detection(1, **OPEN), detection(2, resources=['other'], changed_at='2026-09-17T11:00:00Z')], [2], []),
     ([detection(1, **OPEN), detection(2, threat_id=8, changed_at='2026-09-17T11:00:00Z')], [2], []),
@@ -148,14 +154,39 @@ def test_replaced_detection_is_never_silent(data):
     assert report.analysis.defender_check.superseded == 1
 
 
-@pytest.mark.parametrize('status,blocked,allowed', [(6, True, False), (5, False, True), (1, False, False)])
-def test_only_the_statuses_that_occur_are_explained(data, status, blocked, allowed):
+@pytest.mark.parametrize('status,word', [(5, 'Allowed'), (6, 'Blocked'), (7, 'Restored'), (1, None)])
+def test_only_the_statuses_that_occur_are_explained(data, status, word):
     text = findings(report_for(add_defender(data, [detection(status_id=status)])))['IRS-D001'].description
-    assert ('Blocked means' in text, 'Allowed means' in text) == (blocked, allowed)
+    assert [item for item in ('Allowed', 'Blocked', 'Restored') if f'{item} means' in text] == ([word] if word else [])
 
 
-def test_documented_status_codes_have_their_own_words():
-    assert set(STATUS_TEXT) == {0, 1, 2, 3, 4, 5, 6, 102, 103, 104, 105, 107}
+def test_a_restored_file_is_reported_although_a_later_record_says_removed(data):
+    """The record is from a real PC: Defender did not change its time when the file came back."""
+    later = {**RESTORED_RECORDED, 'status_id': 3}
+    report = report_for(add_defender(data, [
+        detection(1, **RESTORED_RECORDED), detection(2, changed_at='2026-09-17T11:00:00Z', **later)]))
+    found = findings(report)
+    assert found['IRS-D001'].severity == Severity.HIGH and numbers(found['IRS-D001'].artifact_ids) == [1]
+    assert '1 restored. The files may still be on this PC.' in found['IRS-D001'].description
+    assert found['IRS-D002'].description.endswith(
+        ' Other detections of this malware are not confirmed as removed, see IRS-D001.')
+    assert report.analysis.defender_check.not_removed == 1
+    for output in (console_text(report), render_html(report)):
+        assert 'status code' not in output.lower()
+
+
+def test_a_removal_points_only_to_open_detections_of_the_same_malware(data):
+    report = report_for(add_defender(data, [
+        detection(1), detection(2, resources=['other'], **OPEN), detection(3, threat_id=8, threat_name='Other'),
+        detection(4, threat_id=9, threat_name=None), detection(5, threat_id=9, threat_name=None, status_id=7),
+        detection(6, threat_id=None, threat_name=None)]))
+    said = {item.artifact_ids[0].int - 8000: 'see IRS-D001' in item.description
+            for item in report.analysis.findings if item.rule_id == 'IRS-D002'}
+    assert said == {1: True, 3: False, 4: True, 6: False}
+
+
+def test_known_status_codes_have_their_own_words():
+    assert set(STATUS_TEXT) == {0, 1, 2, 3, 4, 5, 6, 7, 102, 103, 104, 105, 107}
     assert len(set(STATUS_TEXT.values())) == len(STATUS_TEXT)
     texts = [status_text(item) for item in records(detection(status_id=99), detection(status_id=None))]
     assert texts == ['status code 99', 'no status recorded']

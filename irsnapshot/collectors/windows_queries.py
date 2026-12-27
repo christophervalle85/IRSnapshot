@@ -237,10 +237,12 @@ try {
     IMPORT
     $settings = Defender\Get-MpPreference -ErrorAction Stop
     $levels = 'severe', 'high', 'moderate', 'low', 'unknown'
-    # Without any value these are not settings, for example when Defender is off.
-    if (-not @($levels | Where-Object { $null -ne $settings.($_ + 'ThreatDefaultAction') }).Count) { throw 'No settings were returned' }
-    foreach ($level in $levels) { Check $settings.($level + 'ThreatDefaultAction') $null $level }
     $ids = @($settings.ThreatIDDefaultAction_Ids | Where-Object { $null -ne $_ })
+    # Without any value these are not settings, for example when Defender is off.
+    if (-not $ids.Count -and -not @($levels | Where-Object { $null -ne $settings.($_ + 'ThreatDefaultAction') }).Count) {
+        throw 'No settings were returned'
+    }
+    foreach ($level in $levels) { Check $settings.($level + 'ThreatDefaultAction') $null $level }
     $actions = @($settings.ThreatIDDefaultAction_Actions | Where-Object { $null -ne $_ })
     if ($ids.Count -ne $actions.Count) { Say 'The allowed threats could not be read: there is not one action for each threat.' 'invalid_data' }
     else { for ($index = 0; $index -lt $ids.Count; $index++) { Check $actions[$index] $ids[$index] $null } }

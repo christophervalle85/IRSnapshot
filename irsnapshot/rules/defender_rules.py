@@ -1,16 +1,16 @@
 """Rules about Microsoft Defender's own records and the threats it is set to allow."""
 from collections import Counter
 
-from irsnapshot.models import (DEFENDER_ALLOWED_RULE, DEFENDER_OPEN_RULE, DEFENDER_REMOVED_RULE, DefenderDetection,
-                               EvidenceItem, Finding, removed_detections)
+from irsnapshot.models import (DEFENDER_ALLOWED_RULE, DEFENDER_OPEN_RULE, DEFENDER_REMOVED_RULE,
+                               DEFENDER_RESTORED_STATUS, DefenderDetection, EvidenceItem, Finding, removed_detections)
 from irsnapshot.rules.base import AnalysisContext, Rule, make_finding
 from irsnapshot.severity import Severity
 
-# Microsoft's documented values of ThreatStatusID.
+# Microsoft's documented values of ThreatStatusID, and the one for a restored file.
 STATUS_TEXT = {
     0: 'unknown', 1: 'detected', 2: 'cleaned', 3: 'quarantined', 4: 'removed', 5: 'allowed', 6: 'blocked',
     102: 'quarantine failed', 103: 'removal failed', 104: 'allowing failed', 105: 'abandoned',
-    107: 'blocking failed',
+    107: 'blocking failed', DEFENDER_RESTORED_STATUS: 'restored',
 }
 ACTION_TEXT = {6: 'allow', 9: 'take no action', 11: 'not remove, but still report'}
 
@@ -21,11 +21,14 @@ def status_text(item: DefenderDetection) -> str:
     return STATUS_TEXT.get(item.status_id, f'status code {item.status_id}')
 
 
+def _malware(item: DefenderDetection) -> object:
+    return next((value for value in (item.threat_name or None, item.threat_id) if value is not None), item.artifact_id)
+
+
 def _by_malware(items: list[DefenderDetection]) -> list[list[DefenderDetection]]:
     groups: dict[object, list[DefenderDetection]] = {}
     for item in items:
-        same = next((value for value in (item.threat_name or None, item.threat_id) if value is not None), item.artifact_id)
-        groups.setdefault(same, []).append(item)
+        groups.setdefault(_malware(item), []).append(item)
     return list(groups.values())
 
 
@@ -80,6 +83,8 @@ def _evaluate_d001(context: AnalysisContext) -> list[Finding]:
             text += ' Blocked means that Defender stopped it, not that the file is gone.'
         if any(item.status_id == 5 for item in items):
             text += ' Allowed means that a person or a setting let it stay.'
+        if any(item.status_id == DEFENDER_RESTORED_STATUS for item in items):
+            text += ' Restored means that the file was taken back out of quarantine.'
         text += _also_allowed(context, items)
         findings.append(_finding(context, D001, items, text))
     return findings
@@ -88,6 +93,7 @@ def _evaluate_d001(context: AnalysisContext) -> list[Finding]:
 def _evaluate_d002(context: AnalysisContext) -> list[Finding]:
     detections = context.snapshot.defender_detections
     removed, superseded = removed_detections(detections)
+    still_open = {_malware(item) for item in detections if item.artifact_id not in removed}
     findings = []
     for items in _by_malware([item for item in detections if item.artifact_id in removed]):
         text = (f'Defender recorded {_records(len(items))} of this malware, and its newest records say that the '
@@ -95,6 +101,8 @@ def _evaluate_d002(context: AnalysisContext) -> list[Finding]:
         earlier = sum(item.artifact_id in superseded for item in items)
         if earlier:
             text += f' {superseded_text(earlier)}'
+        if _malware(items[0]) in still_open:
+            text += f' Other detections of this malware are not confirmed as removed, see {DEFENDER_OPEN_RULE}.'
         text += _also_allowed(context, items)
         findings.append(_finding(context, D002, items, text))
     return findings
@@ -145,9 +153,10 @@ D003 = Rule(
     severity=Severity.HIGH,
     evaluator=_evaluate_d003,
     next_steps=(
-        'Find out who allowed it and why. Event 5007 in the Defender event log shows when the setting changed.',
+        'Find out who allowed it and why. Event 5007 in the Defender event log shows when the setting changed. If '
+        'there is no such event, check whether a policy sets it.',
         'If nobody meant to allow it, undo the setting and run a full scan.',
-        'Check whether the malware is on this PC. Do not open it.',
+        'Check whether the malware is on this PC, even if the scan finds nothing. Do not open it.',
         'If only an ID is shown, look up its name in PowerShell with Get-MpThreatCatalog -ThreatID and that number.',
     ),
 )

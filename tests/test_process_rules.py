@@ -761,9 +761,10 @@ RULE_GUIDANCE = {
         "Check whether the same malware was detected more than once.",
         "Review the startup entries for anything it left behind.")),
     "IRS-D003": (None, (
-        "Find out who allowed it and why. Event 5007 in the Defender event log shows when the setting changed.",
+        "Find out who allowed it and why. Event 5007 in the Defender event log shows when the setting changed. "
+        "If there is no such event, check whether a policy sets it.",
         "If nobody meant to allow it, undo the setting and run a full scan.",
-        "Check whether the malware is on this PC. Do not open it.",
+        "Check whether the malware is on this PC, even if the scan finds nothing. Do not open it.",
         "If only an ID is shown, look up its name in PowerShell with Get-MpThreatCatalog -ThreatID and that number.")),
 }
 

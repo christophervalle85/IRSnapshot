@@ -228,6 +228,14 @@ def test_settings_that_cannot_be_read_are_an_issue(monkeypatch, body):
     assert 'private' not in response.model_dump_json()
 
 
+def test_allowed_threats_are_kept_when_no_level_has_a_value(monkeypatch):
+    response = ask(monkeypatch, ALLOWED, settings=settings(
+        ids='[long[]]@(7)', actions='[byte[]]@(6)', Severe='$null', High='$null', Moderate='$null', Low='$null',
+        Unknown='$null'))
+    assert [(item.threat_id, item.action_id) for item in response.items] == [(7, 6)]
+    assert [item[2] for item in problems(response)] == [f'{UNCLEAR}5.']
+
+
 def test_very_long_allow_list_is_cut_and_counted(monkeypatch):
     response = ask(monkeypatch, ALLOWED, settings=settings(
         ids='[long[]](1..20000)', actions='[byte[]](1..20000 | ForEach-Object { 6 })', Severe='[byte]6'))

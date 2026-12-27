@@ -406,6 +406,10 @@ def defender_state(status: DefenderStatus | None) -> DefenderState:
 
 # Cleaned, quarantined and removed. Every other code, unknown ones included, is not a removal.
 _REMOVED_STATUS = (2, 3, 4)
+# Not in Microsoft's list. Seen on Windows 11 after a file was restored from quarantine.
+DEFENDER_RESTORED_STATUS = 7
+# Allowed and restored. A person can do this long after the time in the record.
+_LET_BACK_STATUS = (5, DEFENDER_RESTORED_STATUS)
 
 
 def _recorded_as_removed(item: DefenderDetection) -> bool:
@@ -417,14 +421,16 @@ def removed_detections(detections: list[DefenderDetection]) -> tuple[set[UUID], 
     """Return the detections that count as removed, and which of them were not when recorded.
 
     Records of one threat with the same files are judged by their newest status. A record that
-    cannot be compared with certainty is judged alone.
+    cannot be compared with certainty is judged alone. So is the record of an allowed or
+    restored file, because its time can be from before that.
     """
     groups: dict[object, list[DefenderDetection]] = {}
     for item in detections:
         exact = not (item.text_shortened or item.resources_left_out) and all(
             text and "\ufffd" not in text for text in item.resources)
         same_files = frozenset(path_key(text) for text in item.resources)
-        comparable = exact and same_files and item.threat_id is not None
+        comparable = (exact and same_files and item.threat_id is not None
+                      and item.status_id not in _LET_BACK_STATUS)
         groups.setdefault((item.threat_id, same_files) if comparable else item.artifact_id, []).append(item)
     removed, superseded = set(), set()
     for items in groups.values():

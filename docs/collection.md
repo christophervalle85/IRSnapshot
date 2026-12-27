@@ -66,7 +66,7 @@ Microsoft Defender Antivirus is part of Windows and keeps a record of what it de
 
 Each detection keeps the values Defender reported: malware name and ID, status code, the result of the action, further actions needed, whether the threat is active, whether it ran, the program involved, the files or locations, and the times. The user name is left out, but paths can contain it.
 
-From Defender's settings, only the actions set for threats are used. The threats and threat levels that Defender is set to allow are kept with their ID or level and the action. The name comes from a detection of the same threat, so a threat without a detection still on record has only its ID. Defender deletes old detections after a while. Exclusions and all other settings are not included.
+From Defender's settings, only the actions set for threats are used. The threats and threat levels that Defender is set to allow are kept with their ID or level and the action. The name comes from a detection of the same threat, so a threat without a detection still on record has only its ID. Defender deletes old detections after a while. In the test on Windows 11, a threat that was allowed by a policy was listed in the same way as one that was allowed on the PC. Exclusions and all other settings are not included.
 
 | Defender | Effect on the source |
 |---|---|

@@ -283,6 +283,46 @@ def test_wrapped_evidence_is_marked(snapshot_data, width):
     assert max(map(len, lines)) <= width
 
 
+def widest(text):
+    """Columns when a console uses two for everything but ASCII. The lines of the process tree use one."""
+    return sum(1 if char.isascii() or char in '│├└─' else 2 for char in text)
+
+
+# Skin tone, vowel parts, tone mark, accent, Thai and Hindi vowel signs, boxed letter, Cyrillic, Chinese.
+@pytest.mark.parametrize('char', [
+    '\U0001f3fb', '\u1161', '\ud7b0', '\u302e', '\u0301', '\u0e35', '\u093f', '\U0001f130', '\u042f', '\u6f22'])
+@pytest.mark.parametrize('width', [40, 120])
+def test_rows_fit_when_a_console_draws_characters_wide(snapshot_data, char, width):
+    value = 'x' * (width // 2) + char * width + 'the end'
+    snapshot_data['system']['hostname'] = value
+    report = p001_report(snapshot_data, value)
+    report.snapshot.processes[0].name = value
+    lines = console_text(report, width).splitlines()
+    assert max(map(widest, lines)) <= width
+    # Nothing is lost: the host and the decoded command each show every copy.
+    host = lines[2:next(n for n, line in enumerate(lines) if line.startswith('Collector identity'))]
+    decoded = [line for line in lines if line.startswith('    | ')]
+    assert ''.join(host).count(char) == ''.join(decoded).count(char) == width
+
+
+@pytest.mark.parametrize('text,width,rows', [
+    ('', 10, ['']),
+    ('one two three', 8, ['one two ', 'three']),
+    ('one' + ' ' * 20 + 'two' + ' ' * 20, 6, ['one', 'two']),
+    ('  abcdefghij', 6, ['  abcd', 'efghij']),
+    ('ab abcdefghij', 6, ['ab ', 'abcdef', 'ghij']),
+    ('\u042f' * 5, 4, ['\u042f' * 2, '\u042f' * 2, '\u042f']),
+    # A mark stays with its letter, unless there are more than fit in a row.
+    ('abce\u0301', 5, ['abc', 'e\u0301']),
+    ('a' + '\u0301' * 4, 5, ['a' + '\u0301' * 2, '\u0301' * 2]),
+    ('ab\u0301\u0301', 4, ['a', 'b\u0301', '\u0301']),
+    ('\u6f22' * 2, 1, ['\u6f22', '\u6f22']),
+])
+def test_split_rows(text, width, rows):
+    from irsnapshot.reporting.process_tree import split_rows
+    assert split_rows(text, width) == rows
+
+
 @pytest.mark.parametrize(('width', 'indented'), [(24, 1), (40, 5), (41, 5), (60, 10), (80, 10), (200, 10)])
 def test_console_keeps_every_name_of_a_deep_tree(process_factory, width, indented):
     from irsnapshot.analyzers.process_tree import build_process_tree

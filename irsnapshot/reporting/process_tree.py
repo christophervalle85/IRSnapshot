@@ -2,6 +2,7 @@
 from collections.abc import Callable
 import re
 
+from rich.cells import cell_len
 from rich.console import Console, ConsoleOptions, RenderResult
 from rich.text import Text
 from rich.tree import Tree
@@ -31,18 +32,52 @@ def safe_text(value: str, encoding: str = 'utf-8') -> str:
     return visible.encode(encoding, 'backslashreplace').decode(encoding)
 
 
+def _columns(text: str) -> int:
+    """Columns to reserve for this text: two for every character outside ASCII.
+
+    Consoles disagree about those. Some give a combining mark a column of its own.
+    """
+    return sum(1 if char.isascii() else 2 for char in text)
+
+
+def split_rows(text: str, width: int) -> list[str]:
+    """Break one line into rows of at most `width` columns, between words where possible."""
+    starts = [0]
+    start = word = used = 0
+    indent = len(text) - len(text.lstrip(' '))
+    for index, char in enumerate(text):
+        used += _columns(char)
+        if char == ' ':
+            continue
+        if index > indent and text[index - 1] == ' ':
+            word = index
+        while used > width and index > start:
+            cut = word
+            if word <= start:
+                # Inside a long word. A mark stays with the letter before it.
+                cut = index
+                while cut > start and cell_len(text[cut]) == 0:
+                    cut -= 1
+                cut = cut if cut > start else index
+            starts.append(cut)
+            start, used = cut, _columns(text[cut:index + 1])
+    rows = [text[start:end] for start, end in zip(starts, [*starts[1:], len(text)])]
+    # Only spaces at the end of a row can be left over, and they are not visible.
+    return [row if _columns(row) <= width else row.rstrip(' ') for row in rows]
+
+
 class MarkedText:
     """Text whose wrapped rows start with a marker, to tell them from new report lines."""
 
     def __init__(self, value: str, marker: str = '> ') -> None:
-        self.text = Text(value)
+        self.value = value
         self.marker = marker
 
     def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
-        first, *rest = self.text.wrap(console, max(options.max_width - len(self.marker), 1))
-        yield first
+        first, *rest = split_rows(self.value, max(options.max_width - len(self.marker), 1))
+        yield Text(first)
         for row in rest:
-            yield Text(self.marker) + row
+            yield Text(self.marker + row)
 
 
 def render_process_tree(tree: ProcessTree, processes: list[ProcessArtifact], encoding: str = 'utf-8',

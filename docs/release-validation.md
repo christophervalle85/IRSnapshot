@@ -1,6 +1,6 @@
 # Release validation
 
-Version `1.0.0` completes the four-command triage workflow and release packaging. Native verification covers elevated Windows Server 2025 x64. Windows 10/11 x64 desktop checks are deferred and do not block this release. The [testing record](testing.md) contains observed results. A workflow file or a checklist alone is not evidence that a platform passed. Validation of version `1.1.0` is pending; the results on this page are for `1.0.0`.
+Version `1.0.0` completed the four-command triage workflow and release packaging. Version `1.1.0` adds decoded PowerShell text, ATT&CK tags and next steps. Native verification covers elevated Windows Server 2025 x64. Windows 10/11 x64 desktop checks are deferred and do not block either release. The [testing record](testing.md) contains observed results. A workflow file or a checklist alone is not evidence that a platform passed.
 
 ## Automated Windows checks
 
@@ -14,7 +14,9 @@ The first successful Windows run verified commit `5edb58b15088ca0d64ee94f97e0ed8
 
 The final corrected-source run verified `de3566d7bce357e9e153ae35f50dabf29e9a8422`: each Python version passed 562 portable cases, clean-wheel validation and all 3 live tests. LocalAccounts discovery and all four installed CLI commands passed. Six collection sources were fully available in the reported captures; process-access denials correctly produced partial process coverage and exit 3. The optional desktop checks below describe additional platform verification beyond this release scope.
 
-The most recent recorded run, on December 26, 2026, verified `8ae3c666bc56fbfcacdd81e06ee4f6a861ee6e33` on Python 3.12.10 and 3.15.3. Its application code is identical to version 1.0.0. Each job passed 563 portable cases with 1 skipped, clean-wheel validation and all 3 live tests, with the same partial process coverage and exit 3. Results are in [testing.md](testing.md).
+A later run, on December 26, 2026, verified `8ae3c666bc56fbfcacdd81e06ee4f6a861ee6e33` on Python 3.12.10 and 3.15.3. Its application code is identical to version 1.0.0. Each job passed 563 portable cases with 1 skipped, clean-wheel validation and all 3 live tests, with the same partial process coverage and exit 3.
+
+The version 1.1.0 run, also on December 26, 2026, verified `fecfb13ddc9a4e800c75644cb5e228ced3a09629` on the same Python versions. Each job passed 714 portable cases with 2 skipped, clean-wheel validation and all 3 live tests, with the same partial process coverage and exit 3. Results are in [testing.md](testing.md).
 
 ## Reproduce a clean wheel check
 
@@ -96,7 +98,7 @@ Record locally for every run: date, source commit, wheel version/hash, Windows e
 
 ## Release artifacts
 
-Version `1.0.0` ships an installable wheel, a source ZIP, and a synthetic demonstration ZIP with SHA-256 checksums. The source archive includes tests, examples, documentation, and snapshots. The wheel includes the HTML template. Real endpoint evidence is excluded.
+Versions `1.0.0` and `1.1.0` each ship an installable wheel, a source ZIP, and a synthetic demonstration ZIP with SHA-256 checksums. The source archive includes tests, examples, documentation, and snapshots. The wheel includes the HTML template. Real endpoint evidence is excluded.
 
 Release verification includes the portable test suite, a fresh wheel installation, dependency integrity, isolated installed-command checks, synthetic output validation, and archive/source comparisons. Historical native Windows evidence is dated in [testing.md](testing.md); it is not relabeled as a new Windows execution when version metadata or documentation changes.
 

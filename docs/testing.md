@@ -2,9 +2,28 @@
 
 Dated results below describe the environments and source revisions actually exercised. Earlier platform status is superseded by later execution records.
 
-## Version 1.1.0 — validation pending
+## Version 1.1.0 verification — 2026-12-26
 
-New tests cover encoded-command decoding, ATT&CK tags and next steps, handling of invalid Unicode, and console output encodings. No 1.1.0 run results are recorded here yet.
+New tests cover encoded-command decoding, ATT&CK tags and next steps, handling of invalid Unicode, and console output encodings.
+
+The Windows workflow ran on commit `fecfb13ddc9a4e800c75644cb5e228ced3a09629`, after merge to `main`. [The run](https://github.com/christophervalle85/IRSnapshot/actions/runs/52055227700) passed on both matrix entries:
+
+| Check | Python 3.12.10 | Python 3.15.3 |
+|---|---|---|
+| Platform | Windows Server 2025 x64, build 26100, elevated | Same |
+| Runner image | `windows-2025-vs2026`, `20261213.340.1` | Same |
+| Portable suite | 714 passed, 2 skipped, 3 live tests deselected | Same |
+| Fresh wheel, dependency and synthetic installation checks | Passed | Passed |
+| Installed-wheel live tests | 3 passed | 3 passed |
+| Real `collect` and `run` exits | 3 (partial) | 3 (partial) |
+| System, network, users, services, tasks, persistence | All six sources `ok`, no issues | Same |
+| Processes | Partial: 4 access-denied issues | Same |
+
+The two skipped cases build packages and require setuptools, which the workflow's test environment does not install. On macOS ARM64 with Python 3.12.16 the portable suite records 716 passed and 3 live tests deselected. A wheel built there from the same commit was installed into a separate environment and passed `scripts/verify_install.py`.
+
+The sample reports in `portfolio-demo/` were generated with that installed wheel. Finding IDs for all three samples match those produced by 1.0.0.
+
+Windows 10/11 x64 desktop sessions remain unverified, and decoded text has not been checked against Windows PowerShell 5.1 itself.
 
 ## Hosted Windows rerun — 2026-12-26
 

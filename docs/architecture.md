@@ -1,6 +1,6 @@
 # Architecture and implementation
 
-Status: version 1.0.0 completed the four-command application and M6 release packaging. Version 1.1.0 adds decoded PowerShell text, ATT&CK tags and next steps; its validation is pending. Windows 10/11 desktop validation is deferred; the verified native environment is elevated Windows Server 2025 x64. See README and testing.md for current capabilities and verification.
+Status: version 1.0.0 completed the four-command application and M6 release packaging. Version 1.1.0 adds decoded PowerShell text, ATT&CK tags and next steps. Windows 10/11 desktop validation is deferred; the verified native environment is elevated Windows Server 2025 x64. See README and testing.md for current capabilities and verification.
 
 ## 1. Scope and approach
 
@@ -356,4 +356,4 @@ The primary development host is macOS. Portable tests run locally, and the repos
 
 All four commands are implemented and verified; all seven collector categories have explicit coverage results; 13 documented rules have positive and negative fixtures; required tree/correlation/serialization tests pass; the wheel includes its template; reports escape untrusted text and work offline; samples are synthetic and labelled; and Windows smoke evidence is recorded with OS, Python version, privilege context, and limitations. The documentation describes partial coverage, heuristics, privacy of local evidence, and collection side effects without calling the tool an EDR or malware scanner.
 
-Version 1.0.0 completes the implemented feature and packaging scope. Native Windows Server collection has recorded verification. Windows 10/11 x64 ordinary/elevated desktop checks are deferred rather than inferred from Server results. Ongoing follow-ups are tracked in repository issues.
+Version 1.0.0 completed the four-command workflow and its packaging scope. Native Windows Server collection has recorded verification. Windows 10/11 x64 ordinary/elevated desktop checks are deferred rather than inferred from Server results. Ongoing follow-ups are tracked in repository issues.

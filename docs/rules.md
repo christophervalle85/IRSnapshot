@@ -1,6 +1,6 @@
 # Rule reference — ruleset 1.2.0
 
-IRSnapshot applies fourteen explicit predicates to saved evidence. Each finding identifies its rule, fixed severity, matching artifact UUIDs, original evidence fields, and a plausible benign explanation. A match means the pattern warrants review; it does not establish malware, compromise, intent, or successful execution.
+IRSnapshot applies sixteen explicit predicates to saved evidence. Each finding identifies its rule, fixed severity, matching artifact UUIDs, original evidence fields, and a plausible benign explanation. A match means the pattern warrants review; it does not establish malware, compromise, intent, or successful execution.
 
 ## Process rules
 
@@ -51,6 +51,21 @@ Unsupported or malformed quoting, ambiguous unquoted executable paths, missing v
 
 There is one finding per SHA-256. It refers to every file with that value and to every running process and startup entry that points to those files.
 
+## Microsoft Defender rules
+
+These rules report what Microsoft Defender Antivirus recorded. IRSnapshot does not decide what is malware here.
+
+| ID | Severity | Matching evidence | Important exclusions and benign explanations |
+|---|---|---|---|
+| IRS-D001 | high | A detection that Defender's records do not confirm as removed | Includes blocked and allowed items, failed or unfinished actions, and records with missing or unknown values. Defender can be wrong about a harmless file, and a blocked download may never have been saved. |
+| IRS-D002 | low | A detection that Defender recorded as removed | Shows that malware reached the PC. It does not show how, or if anything else was left behind. |
+
+A detection counts as removed only when all of these are true: its status is cleaned, quarantined or removed (2, 3 or 4), the action succeeded, no further action is needed, and the threat is not active. A missing value does not count as true.
+
+Detections of the same threat ID and the same files are judged by the newest one. If the newest one was removed, the earlier ones count as removed too, and the finding says how many were not removed at the time. If two have the same time, both must be removed. A detection with no files, shortened values or no threat ID is judged on its own.
+
+There is one finding per malware name and result. Detections without a name are grouped by threat ID instead, and one without either gets its own finding.
+
 ## Decoded encoded commands
 
 An IRS-P001 finding adds a `decoded_command` evidence item holding the text of the `-EncodedCommand` value, decoded once as Base64 of UTF-16LE. The original value stays in the finding. No rule matches on the decoded text, and IRS-P002 does not repeat it.
@@ -95,8 +110,10 @@ A tag means the matched pattern is associated with that technique. It never mean
 | IRS-R002 | T1053.005 Scheduled Task | 1. Review the task's author, triggers and account. 2. Inspect the target file. 3. Check task history for past runs. |
 | IRS-R003 | T1543.003 Windows Service | 1. Identify the product that installed it. 2. Check the file's signature and folder permissions. 3. Review the service account and start type. |
 | IRS-F001 | none | 1. Take the PC off the network. 2. Keep the file and do not open it. 3. Check where the list came from. |
+| IRS-D001 | none | 1. Open Windows Security and review Protection history. 2. Run a full scan or a Microsoft Defender Offline scan. 3. Check whether the listed files still exist. Do not open them. |
+| IRS-D002 | none | 1. Find out how it arrived, for example a download, an email or a USB drive. 2. Check whether the same malware was detected more than once. 3. Review the startup entries for anything it left behind. |
 
-IRS-P006 and IRS-P007 have no tag because a folder location alone does not show a technique. IRS-F001 has none because a hash identifies a file, not what it did. IRS-P005 uses the parent technique because the rule does not check which script language ran.
+IRS-P006 and IRS-P007 have no tag because a folder location alone does not show a technique. IRS-F001 has none because a hash identifies a file, not what it did. IRS-D001 and IRS-D002 have none because Defender's records name the malware, not the technique. IRS-P005 uses the parent technique because the rule does not check which script language ran.
 
 ATT&CK is a registered trademark of The MITRE Corporation, used under the [ATT&CK terms of use](https://attack.mitre.org/resources/legal-and-branding/terms-of-use/):
 

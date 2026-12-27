@@ -1,6 +1,6 @@
-# Rule reference — ruleset 1.1.0
+# Rule reference — ruleset 1.2.0
 
-IRSnapshot applies thirteen explicit predicates to saved evidence. Each finding identifies its rule, fixed severity, matching artifact UUIDs, original evidence fields, and a plausible benign explanation. A match means the pattern warrants review; it does not establish malware, compromise, intent, or successful execution.
+IRSnapshot applies fourteen explicit predicates to saved evidence. Each finding identifies its rule, fixed severity, matching artifact UUIDs, original evidence fields, and a plausible benign explanation. A match means the pattern warrants review; it does not establish malware, compromise, intent, or successful execution.
 
 ## Process rules
 
@@ -42,6 +42,14 @@ The supported persistence grammar deliberately covers direct `.exe`/`.com` targe
 Before `-File`/`-f`, the persistence parser accepts `NoLogo`/`nol`, `NoProfile`/`nop`, `NonInteractive`/`noni`, `NoExit`/`noe`, `Sta`, and `Mta`; value-taking options are `ExecutionPolicy`/`ep`, `InputFormat`/`inp`/`if`, `OutputFormat`/`o`/`of`, and `ConfigurationName`/`config`. `WorkingDirectory`/`wd` is supported only for pwsh. Matching is case-insensitive; `-` and `/` introduce options, with `--` additionally supported for pwsh. Unknown or duplicate options and missing values stop script interpretation. Script-host parsing accepts `//B`, `//D`, `//I`, `//Logo`, `//Nologo`, `//S`, `//U`, `//X`, and nonempty inline `//E:`, `//H:`, `//Job:`, `//T:` values before a `.vbs`, `.vbe`, `.js`, `.jse`, `.wsf`, or `.wsh` target.
 
 Unsupported or malformed quoting, ambiguous unquoted executable paths, missing values, inline `-Command`/`-EncodedCommand`, nested shells, relative locations without captured context, and unresolved variables do not become script findings. This is a lexical subset, not a general Windows shell parser. The analyzer never launches an interpreter, reads a script, resolves a shortcut, or checks path permissions.
+
+## File rules
+
+| ID | Severity | Matching evidence | Important exclusions and benign explanations |
+|---|---|---|---|
+| IRS-F001 | high | The SHA-256 of a file read during collection is on the [supplied known-malware list](reporting.md#compare-files-with-a-known-malware-list) | Runs only with `--hash-list`. Files that were not read cannot match. A wrong list can name a harmless file. The program can have started from an earlier file at the same path. |
+
+There is one finding per SHA-256. It refers to every file with that value and to every running process and startup entry that points to those files.
 
 ## Decoded encoded commands
 
@@ -86,8 +94,9 @@ A tag means the matched pattern is associated with that technique. It never mean
 | IRS-R001 | T1547.001 Registry Run Keys / Startup Folder | 1. Confirm the program with the account owner. 2. Check the target's signature and creation time. 3. Check whether it is running now. |
 | IRS-R002 | T1053.005 Scheduled Task | 1. Review the task's author, triggers and account. 2. Inspect the target file. 3. Check task history for past runs. |
 | IRS-R003 | T1543.003 Windows Service | 1. Identify the product that installed it. 2. Check the file's signature and folder permissions. 3. Review the service account and start type. |
+| IRS-F001 | none | 1. Take the PC off the network. 2. Keep the file and do not open it. 3. Check where the list came from. |
 
-IRS-P006 and IRS-P007 have no tag because a folder location alone does not show a technique. IRS-P005 uses the parent technique because the rule does not check which script language ran.
+IRS-P006 and IRS-P007 have no tag because a folder location alone does not show a technique. IRS-F001 has none because a hash identifies a file, not what it did. IRS-P005 uses the parent technique because the rule does not check which script language ran.
 
 ATT&CK is a registered trademark of The MITRE Corporation, used under the [ATT&CK terms of use](https://attack.mitre.org/resources/legal-and-branding/terms-of-use/):
 
@@ -105,7 +114,7 @@ No findings means no supported predicate matched the available evidence. It does
 
 ## Fixture walkthrough and tests
 
-`samples/review.snapshot.json` produces thirteen findings, one per rule. `samples/partial.snapshot.json` produces eleven because its PowerShell command line is unavailable; the corresponding two host-option rules cannot match. `samples/benign.snapshot.json` produces none. All fixtures are invented, and no fixture string is executed.
+`samples/review.snapshot.json` produces thirteen findings, one for each process and persistence rule. `samples/partial.snapshot.json` produces eleven because its PowerShell command line is unavailable; the corresponding two host-option rules cannot match. `samples/benign.snapshot.json` produces none. All fixtures are invented, and no fixture string is executed.
 
 From the repository after installation:
 

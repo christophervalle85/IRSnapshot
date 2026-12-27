@@ -1,6 +1,6 @@
 # Evidence interpretation APIs
 
-These APIs interpret already captured, validated evidence. They do not collect endpoint data, execute commands, resolve a live filesystem, assign findings, or change severity. Input models are revalidated; original evidence remains unchanged. Snapshot schema `1.0` is unchanged.
+These APIs interpret already captured, validated evidence. They do not collect endpoint data, execute commands, resolve a live filesystem, assign findings, or change severity. Input models are revalidated; original evidence remains unchanged.
 
 ## API map
 

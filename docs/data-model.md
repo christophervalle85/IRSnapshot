@@ -1,6 +1,6 @@
 # IRSnapshot data model
 
-Snapshot schema `1.1`, analysis schema `1.2`, bundled ruleset `1.1.0`. Snapshots written with schema `1.0` and analysis reports written with `1.0` or `1.1` still validate. They have no file evidence.
+Snapshot schema `1.1`, analysis schema `1.2`, bundled ruleset `1.2.0`. Snapshots written with schema `1.0` and analysis reports written with `1.0` or `1.1` still validate. They have no file evidence and no known-malware list result.
 
 The tables below specify the serialized data model used by collection, analysis, and reporting. `T?` means `T | None`, with a default of `None`. Collections use `list[T]` with independent empty defaults, except Finding.artifact_ids and Finding.evidence, which are required and nonempty. Other fields are required unless a default is stated. No arbitrary `dict[str, Any]` crosses component boundaries. External API dictionaries are validated at typed adapter boundaries.
 
@@ -63,7 +63,8 @@ Every completed collection attempt records all eight collector runs, including f
 | `TimelineEvent` | `timestamp: Timestamp`, `kind: boot/process_start/user_logon/collection_start/collection_end`, `basis: reported/observed`, `description: str`, `artifact_ids: list[UUID]` |
 | `AnalysisIssue` | `component: str`, `message: str`, `artifact_ids: list[UUID]`, `rule_id: str?` |
 | `FileCheckSummary` | `state: checked/skipped/failed/not_captured`, `read: int >= 0`, `not_read: int >= 0`, `reasons: dict[FileReason, int]`, `sources_not_reached: int >= 0` |
-| `AnalysisResult` | `schema_version: Literal["1.0", "1.1", "1.2"] = "1.2"`, `snapshot_id: UUID`, `ruleset_version: str`, `complete: bool`, `findings: list[Finding]`, `process_tree: ProcessTree`, `network_links: list[NetworkProcessLink]`, `finding_context: list[FindingContext]`, `timeline: list[TimelineEvent]`, `issues: list[AnalysisIssue]`, `file_check: FileCheckSummary?` |
+| `MalwareListCheck` | `state: not_supplied/not_compared/checked`, `list_name: str?`, `list_sha256: str?`, `rows_accepted: int >= 0`, `rows_rejected: int >= 0`, `files_compared: int >= 0`, `files_matched: int >= 0` |
+| `AnalysisResult` | `schema_version: Literal["1.0", "1.1", "1.2"] = "1.2"`, `snapshot_id: UUID`, `ruleset_version: str`, `complete: bool`, `findings: list[Finding]`, `process_tree: ProcessTree`, `network_links: list[NetworkProcessLink]`, `finding_context: list[FindingContext]`, `timeline: list[TimelineEvent]`, `issues: list[AnalysisIssue]`, `file_check: FileCheckSummary?`, `malware_list: MalwareListCheck?` |
 | `InvestigationReport` | `snapshot: SystemSnapshot`, `analysis: AnalysisResult` |
 
 Findings require at least one evidence item and referenced artifact. The analysis engine generates deterministic finding IDs and validates derived results against this contract.

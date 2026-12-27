@@ -15,7 +15,7 @@ The target baseline is Windows 10/11 x64 with 64-bit Python 3.12+ and Windows Po
 | Services | Service name/display name, state, raw command, startup type, account and PID | Configured command is evidence, not proof of execution or successful executable resolution |
 | Scheduled tasks | Namespace/name, state/enabled flag/principal, every projected action and trigger | COM/other actions remain inventory; raw schedule boundaries are not execution timestamps |
 | Persistence | Current identity's HKCU and machine HKLM Run values, current/common Startup files, task/service projections | No offline hive loading or other users' HKCU; task/service source records are reused |
-| Microsoft Defender | Its state, the date of its definitions, and up to 200 of its earlier detections | Only Defender's own records; administrator rights needed to see all of them; see [Defender's records](#microsoft-defenders-records) |
+| Microsoft Defender | Its state, the date of its definitions, up to 200 of its earlier detections, and up to 200 threats it is set to allow | Only Defender's own records and this one setting; see [Defender's records](#microsoft-defenders-records) |
 | Files | SHA-256, size and path of the files behind the collected processes and persistence entries | Local disks only; not DLLs or drivers; see [file fingerprints](#file-fingerprints) |
 
 The inventory spans an interval rather than an atomic point in time. The collector and its inventory subprocesses may appear in evidence. Parent/owner associations remain subject to races and PID reuse; the analysis layer preserves uncertainty.
@@ -62,19 +62,21 @@ An `ok` run means the declared scope was queried successfully, not that the endp
 
 ## Microsoft Defender's records
 
-Microsoft Defender Antivirus is part of Windows and keeps a record of what it detected. IRSnapshot reads that record and Defender's state with the Windows commands [`Get-MpComputerStatus`](https://learn.microsoft.com/en-us/powershell/module/defender/get-mpcomputerstatus), [`Get-MpThreat`](https://learn.microsoft.com/en-us/powershell/module/defender/get-mpthreat) and [`Get-MpThreatDetection`](https://learn.microsoft.com/en-us/powershell/module/defender/get-mpthreatdetection). It does not start a scan, remove anything or change a setting. This happens before the first program file is read, so these records do not include a reaction to the file check.
+Microsoft Defender Antivirus is part of Windows and keeps a record of what it detected. IRSnapshot reads that record and Defender's state with the Windows commands [`Get-MpComputerStatus`](https://learn.microsoft.com/en-us/powershell/module/defender/get-mpcomputerstatus), [`Get-MpThreat`](https://learn.microsoft.com/en-us/powershell/module/defender/get-mpthreat), [`Get-MpThreatDetection`](https://learn.microsoft.com/en-us/powershell/module/defender/get-mpthreatdetection) and [`Get-MpPreference`](https://learn.microsoft.com/en-us/powershell/module/defender/get-mppreference). It does not start a scan, remove anything or change a setting. This happens before the first program file is read, so these records do not include a reaction to the file check.
 
 Each detection keeps the values Defender reported: malware name and ID, status code, the result of the action, further actions needed, whether the threat is active, whether it ran, the program involved, the files or locations, and the times. The user name is left out, but paths can contain it.
+
+From Defender's settings, only the actions set for threats are used. The threats and threat levels that Defender is set to allow are kept with their ID or level and the action. The name comes from a detection of the same threat, so a threat without a detection still on record has only its ID. Defender deletes old detections after a while. Exclusions and all other settings are not included.
 
 | Defender | Effect on the source |
 |---|---|
 | On, or a backup to another antivirus (passive mode), and its records read | `ok` |
 | Turned off, or not installed | `ok`, with a note in the reports to check which antivirus protects the PC |
-| State, date of the definitions or records unreadable or unclear | `partial`, exit code 3 |
+| State, date of the definitions, records or allowed threats unreadable or unclear | `partial`, exit code 3 |
 
-Run IRSnapshot as administrator to see all detections. Without administrator rights, the reports say that there may be more.
+Run IRSnapshot as administrator. On the one Windows 11 installation used for testing, a standard user saw the same Defender records as an administrator, but other versions and settings were not tested. Without administrator rights, the reports say so and the outcome is not "Investigation complete".
 
-Limits: 200 detections, 10 files or locations per detection and 1,024 characters per value. Detections that are not confirmed as removed come first, then the newest. Everything left out or shortened is marked. If the snapshot would be too large to save, the file records are left out first, and then the files and programs named in Defender's detections. The detections themselves stay, each is then judged on its own, and the source is marked partial. If even that is too large, all Defender records are left out, the source is marked failed and its issue gives their number. A threat that Defender lists as active without a detection record also marks the source partial.
+Limits: 200 detections, 200 allowed threats, 10 files or locations per detection and 1,024 characters per value. Detections that are not confirmed as removed come first, then the newest. Allowed threat levels come first, then allowed threats that were detected on the PC. Everything left out or shortened is marked. If the snapshot would be too large to save, the file records are left out first, and then the files and programs named in Defender's detections. The detections themselves stay, each is then judged on its own, and the source is marked partial. If even that is too large, all Defender records are left out, the source is marked failed and its issue gives their number. A threat that Defender lists as active without a detection record also marks the source partial.
 
 The records can contain full command lines and web addresses. Review them before sharing a snapshot or report.
 

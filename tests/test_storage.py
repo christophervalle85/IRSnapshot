@@ -206,3 +206,34 @@ def test_no_clobber_does_not_follow_existing_symlink(snapshot_data, tmp_path):
         write_snapshot(snapshot(snapshot_data), alias)
     assert real.read_bytes() == b"original evidence"
     assert alias.is_symlink()
+
+
+@pytest.mark.parametrize("escape", [r"\ud800", r"\udfff", r"\ude00\ud83d", r"\ud83dx"])
+@pytest.mark.parametrize("place", ["value", "list", "key"])
+def test_unpaired_surrogate_anywhere_is_rejected_without_echo(snapshot_data, tmp_path, escape, place):
+    from irsnapshot.storage import SnapshotValidationError, load_snapshot
+
+    if place == "value":
+        snapshot_data["system"]["hostname"] = "MARKER"
+    elif place == "list":
+        snapshot_data["processes"][0]["command_line"] = ["tool.exe", "MARKER"]
+    else:
+        snapshot_data["path_context"]["MARKER"] = None
+    path = tmp_path / "surrogate.json"
+    path.write_text(json.dumps(snapshot_data).replace("MARKER", "SECRET" + escape), encoding="utf-8")
+    with pytest.raises(SnapshotValidationError, match="not valid Unicode") as error:
+        load_snapshot(path)
+    assert "SECRET" not in str(error.value)
+    str(error.value).encode("ascii")
+
+
+def test_paired_surrogate_escapes_load_and_round_trip(snapshot_data, tmp_path):
+    from irsnapshot.storage import load_snapshot, write_snapshot
+
+    snapshot_data["system"]["hostname"] = "MARKER"
+    source, copy = tmp_path / "paired.json", tmp_path / "copy.json"
+    source.write_text(json.dumps(snapshot_data).replace("MARKER", r"\ud83d\ude00"), encoding="utf-8")
+    loaded = load_snapshot(source)
+    assert loaded.system.hostname == "\U0001f600"
+    write_snapshot(loaded, copy)
+    assert load_snapshot(copy) == loaded

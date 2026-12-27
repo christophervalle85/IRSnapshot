@@ -66,8 +66,12 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
 {% for finding in findings %}<article id="finding-{{ finding.finding_id }}">
 <span class="status {{ finding.severity.value }}">{{ finding.severity.value }}</span> <code>{{ finding.rule_id }}</code><h3>{{ finding.title }}</h3><p>{{ finding.description }}</p>
 {% if finding.mitre_technique %}<p>MITRE technique: {{ finding.mitre_technique }}</p>{% endif %}
+{% if finding.next_steps %}<h4>What to check next</h4><ol>{% for step in finding.next_steps %}<li>{{ step }}</li>{% endfor %}</ol>{% endif %}
+{% for evidence in finding.evidence if evidence.field == 'decoded_command' %}<h4>Decoded command</h4><p class="note">{% if evidence.value is string %}<strong>Do not paste into PowerShell.</strong> {% endif %}{{ evidence.explanation }}</p>
+{% if evidence.value is string %}<pre>
+{{ evidence.value|visible_lines }}</pre>{% endif %}{% endfor %}
 <p>Artifacts: {% for ident in finding.artifact_ids %}<a href="#artifact-{{ ident }}">{{ ident }}</a>{% if not loop.last %}, {% endif %}{% endfor %} · PIDs: {{ finding.pids|join(', ') or 'none' }}</p>
-{% for evidence in finding.evidence %}<details><summary>Evidence · {{ evidence.field }}</summary><p>{{ evidence.explanation }}</p><p>Artifact: <code>{{ evidence.artifact_id }}</code></p><pre>{{ evidence.value|evidence_json }}</pre></details>{% endfor %}
+{% for evidence in finding.evidence if evidence.field != 'decoded_command' %}<details><summary>Evidence · {{ evidence.field }}</summary><p>{{ evidence.explanation }}</p><p>Artifact: <code>{{ evidence.artifact_id }}</code></p><pre>{{ evidence.value|evidence_json }}</pre></details>{% endfor %}
 {% set context = contexts.get(finding.finding_id) %}{% if context %}<h4>Correlation context</h4><p class="muted">Associations only; not additional findings or proof of historical ownership.</p><dl>
 {% for label,ids in [('Processes',context.process_ids),('Ancestors',context.ancestor_ids),('Immediate children',context.child_ids)] %}<dt>{{ label }}</dt><dd>{% for ident in ids %}<a href="#artifact-{{ ident }}">{{ processes[ident].name or 'unknown' }} (PID {{ processes[ident].pid }})</a>{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}</dd>{% endfor %}
 <dt>Connections</dt><dd>{% for ident in context.connection_ids %}<a href="#artifact-{{ ident }}">{{ ident }}</a>{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}</dd></dl>{% endif %}

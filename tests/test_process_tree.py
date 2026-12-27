@@ -113,3 +113,21 @@ def test_render_fails_clearly_on_missing_process_record(process_factory):
     tree = build([process_factory(1)])
     with pytest.raises(ValueError):
         render_process_tree(tree, [])
+
+
+@pytest.mark.parametrize('char', [
+    '\x00', '\x1b', '\x7f', '\u200b', '\u202e', '\u2066', '\ufeff', '\u034f', '\u115f', '\u1160', '\u17b4',
+    '\u180b', '\u2800', '\u3164', '\ufe00', '\ufe0f', '\uffa0', '\U00013441', '\U00013442', '\U00016fe4', '\U0001d159', '\U000e0001', '\U000e0100', '\U000e01ef',
+])
+def test_safe_text_shows_hidden_characters_as_codes(char):
+    from irsnapshot.reporting.process_tree import safe_text
+    code = safe_text(f'a{char}b')
+    assert code.startswith('a\\') and code.endswith('b') and code.isascii()
+
+
+def test_safe_text_keeps_ordinary_text_and_escapes_only_what_the_encoding_lacks():
+    from irsnapshot.reporting.process_tree import safe_text
+    text = 'café 实验 Ω עברית 😀 [bold] {{ 7*7 }}'
+    assert safe_text(text) == text
+    assert safe_text('café 实 😀', 'cp1252') == 'café \\u5b9e \\U0001f600'
+    assert safe_text('café 实 😀', 'ascii') == 'caf\\xe9 \\u5b9e \\U0001f600'

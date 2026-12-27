@@ -1,4 +1,4 @@
-"""Read-only demonstration of Milestone 2 APIs; install the package before use."""
+"""Read-only demonstration of the interpretation functions; install the package before use."""
 import argparse
 from pathlib import Path
 

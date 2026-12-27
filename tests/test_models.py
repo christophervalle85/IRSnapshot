@@ -352,3 +352,30 @@ def test_schema_export_contains_artifact_contract():
     schema = SystemSnapshot.model_json_schema()
     assert schema["additionalProperties"] is False
     assert schema["$defs"]["ProcessArtifact"]["properties"]["pid"]["minimum"] == 0
+
+
+def test_analysis_saved_with_schema_1_0_still_validates(snapshot_data):
+    from irsnapshot.models import InvestigationReport
+
+    process_id = snapshot_data["processes"][0]["artifact_id"]
+    data = report_data(snapshot_data)
+    data["analysis"]["schema_version"] = "1.0"
+    data["analysis"]["findings"] = [{"finding_id": str(UUID(int=20)), "rule_id": "TEST-001",
+        "title": "Synthetic", "severity": "low", "description": "Fixture review reason",
+        "artifact_ids": [process_id], "pids": [400], "evidence": [{
+            "artifact_id": process_id, "field": "name", "value": "unknown",
+            "explanation": "Synthetic evidence"}], "mitre_technique": None}]
+    report = InvestigationReport.model_validate_json(json.dumps(data))
+    assert report.analysis.schema_version == "1.0"
+    assert report.analysis.findings[0].next_steps == []
+
+
+def test_analysis_and_snapshot_schema_versions(snapshot_data):
+    from irsnapshot.models import InvestigationReport
+
+    data = report_data(snapshot_data)
+    report = InvestigationReport.model_validate(data)
+    assert (report.snapshot.schema_version, report.analysis.schema_version) == ("1.0", "1.1")
+    data["analysis"]["schema_version"] = "1.2"
+    with pytest.raises(ValidationError):
+        InvestigationReport.model_validate(data)

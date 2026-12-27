@@ -1,5 +1,9 @@
 """Static command interpretation: collected strings are never evaluated."""
+import base64
+
 import pytest
+
+from irsnapshot.analyzers.commands import decode_encoded_command
 
 
 def parse(factory, arguments, *, executable='powershell.exe', name=None):
@@ -148,3 +152,67 @@ def test_pwsh_version_prefix_stops_host_scanning(process_factory):
     assert [(item.name, item.value) for item in facts.host_options] == [('version', None)]
     assert facts.payload == ['-enc', 'opaque']
     assert facts.parse_issues == []
+
+
+def encode(text):
+    return base64.b64encode(text.encode('utf-16-le')).decode('ascii')
+
+
+@pytest.mark.parametrize('text', ['Write-Output "Synthetic fixture only"', 'line one\r\n\tline two', 'caf\u00e9 \U0001f600'])
+def test_decodes_utf16_text(text):
+    assert decode_encoded_command(encode(text)) == text
+
+
+def test_decoding_ignores_only_space_tab_and_line_breaks():
+    value = encode('Get-Date')
+    assert decode_encoded_command(f' \t{value[:3]}\r\n{value[3:]} ') == 'Get-Date'
+    for other in ('\x0b', '\x0c', '\xa0', '\u2003', '\x00'):
+        assert decode_encoded_command(value[:4] + other + value[4:]) is None
+
+
+@pytest.mark.parametrize('value', [
+    '', ' \t\r\n', 'opaque', 'QQB', 'QQB=QQ==', 'QQA=QQA=', '=', '====', 'QQ-_', '/NoProfile',
+    'caf\u00e9', '\ud800', 'QQA\udfff', '\U0001f600',
+])
+def test_invalid_or_empty_encoded_values_are_not_decoded(value):
+    assert decode_encoded_command(value) is None
+
+
+@pytest.mark.parametrize(('data', 'expected'), [
+    (b'A\x00B', 'A\ufffd'),             # Odd final byte.
+    (b'A', '\ufffd'),
+    (b'A\x00\x00\xd8B\x00', 'A\ufffdB'),  # High surrogate without its pair.
+    (b'\x00\xdc', '\ufffd'),
+])
+def test_bytes_that_are_not_utf16_text_become_replacement_characters(data, expected):
+    assert decode_encoded_command(base64.b64encode(data).decode('ascii')) == expected
+
+
+def test_decoding_happens_once():
+    inner = encode('Get-Date')
+    assert decode_encoded_command(encode(inner)) == inner
+
+
+@pytest.mark.parametrize('option', ['-EncodedCommand', '-enc', '/ec'])
+def test_encoded_command_value_may_start_with_a_slash(process_factory, option):
+    value = encode('\u2fffx')
+    assert value.startswith('/')
+    facts = parse(process_factory, ['powershell.exe', option, value, '-w', 'Hidden'])
+    assert [(item.name, item.value) for item in facts.host_options] == [
+        ('encodedcommand', value), ('windowstyle', 'Hidden')]
+    assert facts.parse_issues == []
+
+
+@pytest.mark.parametrize('dash', ['-', '\u2013', '\u2014', '\u2015'])
+def test_encoded_command_value_still_cannot_start_with_a_dash(process_factory, dash):
+    facts = parse(process_factory, ['powershell.exe', '-enc', dash + 'NoProfile'])
+    assert facts.host_options == []
+    assert facts.parse_issues
+
+
+@pytest.mark.parametrize('option', ['-EncodedArguments', '-ExecutionPolicy', '-WindowStyle', '-File', '-Command',
+                                    '-InputFormat', '-OutputFormat', '-ConfigurationName'])
+def test_other_option_values_still_cannot_start_with_a_slash(process_factory, option):
+    facts = parse(process_factory, ['powershell.exe', option, '/value'])
+    assert facts.host_options == []
+    assert facts.parse_issues

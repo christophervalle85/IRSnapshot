@@ -32,6 +32,7 @@ class Rule:
     severity: Severity
     evaluator: Callable[[AnalysisContext], list[Finding]]
     mitre_technique: str | None = None
+    next_steps: tuple[str, ...] = ()
 
     def evaluate(self, context: AnalysisContext) -> list[Finding]:
         return self.evaluator(context)
@@ -73,4 +74,5 @@ def make_finding(
         pids=sorted(set(pids)),
         evidence=list(evidence),
         mitre_technique=rule.mitre_technique,
+        next_steps=list(rule.next_steps),
     )

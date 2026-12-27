@@ -12,7 +12,7 @@ from irsnapshot.rules import DEFAULT_RULES
 from irsnapshot.rules.base import AnalysisContext, Rule, finding_id
 from irsnapshot.severity import Severity
 
-RULESET_VERSION = '1.0.0'
+RULESET_VERSION = '1.1.0'
 
 
 class AnalysisError(RuntimeError):
@@ -78,7 +78,9 @@ def _validate_rule(rule: Rule) -> None:
     if (not isinstance(rule, Rule) or not isinstance(rule.rule_id, str) or not rule.rule_id
             or not isinstance(rule.title, str) or not rule.title
             or not isinstance(rule.severity, Severity) or not callable(rule.evaluator)
-            or (rule.mitre_technique is not None and not isinstance(rule.mitre_technique, str))):
+            or (rule.mitre_technique is not None and not isinstance(rule.mitre_technique, str))
+            or not isinstance(rule.next_steps, tuple)
+            or not all(isinstance(step, str) and step for step in rule.next_steps)):
         raise ValueError('Invalid rule metadata')
 
 
@@ -86,8 +88,8 @@ def _validate_finding(value: Finding, rule: Rule, snapshot: SystemSnapshot) -> F
     if not isinstance(value, Finding):
         raise ValueError('Rule must return Finding models')
     result = Finding.model_validate(value).model_copy(deep=True)
-    if (result.rule_id, result.title, result.severity, result.mitre_technique) != (
-            rule.rule_id, rule.title, rule.severity, rule.mitre_technique):
+    if (result.rule_id, result.title, result.severity, result.mitre_technique, tuple(result.next_steps)) != (
+            rule.rule_id, rule.title, rule.severity, rule.mitre_technique, rule.next_steps):
         raise ValueError('Finding metadata must match its rule')
     allowed = {artifact.artifact_id for artifact in snapshot.artifacts()}
     if not set(result.artifact_ids).issubset(allowed):

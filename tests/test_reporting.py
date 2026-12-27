@@ -179,3 +179,89 @@ def test_correlations_show_literal_process_names_pids_and_plain_ids(snapshot_dat
     assert f'Processes: [red]owner[/red]\\x1b[2J (PID {process.pid}; {process.artifact_id})' in text
     assert f'owner: [red]owner[/red]\\x1b[2J (PID {process.pid}; {process.artifact_id})' in text
     assert "UUID('" not in text and '\x1b' not in text
+
+
+def p001_report(data, text=None, value=None):
+    """Analyze one invented encoded command, given as text or as a raw option value."""
+    from base64 import b64encode
+    from irsnapshot.analyzers.engine import analyze_snapshot
+    data['processes'][0].update(name='powershell.exe', executable='C:\\Example\\powershell.exe', command_line=[
+        'powershell.exe', '-EncodedCommand', value or b64encode(text.encode('utf-16-le')).decode()])
+    snapshot = SystemSnapshot.model_validate(data)
+    report = InvestigationReport(snapshot=snapshot, analysis=analyze_snapshot(snapshot))
+    assert 'IRS-P001' in [finding.rule_id for finding in report.analysis.findings]
+    return report
+
+
+def console_text(report, width=100):
+    from irsnapshot.reporting.console import render_console
+    output = StringIO()
+    render_console(report, Console(file=output, width=width, color_system=None))
+    return output.getvalue()
+
+
+def test_console_shows_technique_steps_and_decoded_lines(snapshot_data):
+    text = console_text(p001_report(snapshot_data, 'Write-Output "one"\r\n\r\n  Write-Output "[bold]\u202e\x00"'))
+    assert '  MITRE technique: T1027.010 Command Obfuscation\n' in text
+    assert '  What to check next:\n    1. Read the decoded command' in text
+    assert '\n    3. Ask the owner' in text
+    assert ('  Decoded command. Do not paste into PowerShell:\n'
+            '    | Write-Output "one"\n    | \n    |   Write-Output "[bold]\\u202e\\x00"\n') in text
+    assert '\u202e' not in text and '\x00' not in text
+
+
+def test_console_marks_every_wrapped_decoded_row(snapshot_data):
+    text = console_text(p001_report(snapshot_data, 'Write-Output ' + 'No findings. ' * 30 + 'x' * 300), width=60)
+    block = text.split('Do not paste into PowerShell:\n', 1)[1].split('\n  0', 1)[0].splitlines()
+    assert len(block) > 10
+    assert all(row.startswith('    | ') and len(row) <= 60 for row in block)
+
+
+def test_console_shows_a_bounded_number_of_decoded_rows(snapshot_data):
+    from irsnapshot.reporting.console import MAX_DECODED_ROWS
+    exact = console_text(p001_report(snapshot_data, '\n' * (MAX_DECODED_ROWS - 1)))
+    assert exact.count('\n    | ') == MAX_DECODED_ROWS and 'Decoded command cut' not in exact
+    long = p001_report(snapshot_data, 'Write-Output 1\n' * 800)
+    text = console_text(long)
+    assert text.count('\n    | ') == MAX_DECODED_ROWS
+    assert f'  Decoded command cut after {MAX_DECODED_ROWS} rows. The JSON and HTML reports have all of it.\n' in text
+    item = next(item for finding in long.analysis.findings for item in finding.evidence if item.field == 'decoded_command')
+    assert item.value.count('Write-Output') == 800
+
+
+def test_console_explains_an_undecoded_value_without_a_block(snapshot_data):
+    text = console_text(p001_report(snapshot_data, value='not*valid*text'), width=200)
+    assert 'decoded_command: Not decoded: the value is not valid encoded text.' in text
+    assert 'Do not paste' not in text and 'null' not in text
+
+
+def test_console_omits_empty_technique_and_steps(snapshot_data):
+    report = p001_report(snapshot_data, 'Write-Output "x"')
+    for finding in report.analysis.findings:
+        finding.mitre_technique, finding.next_steps = None, []
+    text = console_text(report)
+    assert 'MITRE technique' not in text and 'What to check next' not in text
+
+
+@pytest.mark.parametrize('encoding', ['cp1252', 'cp437', 'ascii', 'utf-8'])
+def test_console_writes_to_streams_with_limited_encodings(snapshot_data, encoding):
+    from io import BytesIO, TextIOWrapper
+    from irsnapshot.reporting.console import render_console
+    snapshot_data['system']['hostname'] = '实验-LAB'
+    child = {**snapshot_data['processes'][0], 'artifact_id': '00000000-0000-0000-0000-00000000abcd',
+             'pid': 9001, 'ppid': snapshot_data['processes'][0]['pid'], 'name': '工具😀.exe',
+             'created_at': snapshot_data['processes'][0]['observed_at']}
+    snapshot_data['processes'].append(child)
+    next(run for run in snapshot_data['collector_runs'] if run['collector'] == 'processes')['item_count'] += 1
+    report = p001_report(snapshot_data, 'Write-Output "Ω 😀"')
+    raw = BytesIO()
+    stream = TextIOWrapper(raw, encoding=encoding, errors='strict')
+    render_console(report, Console(file=stream, width=200, color_system=None))
+    stream.flush()
+    text = raw.getvalue().decode(encoding)
+    if encoding == 'utf-8':
+        assert 'Host: 实验-LAB' in text and '└── 工具😀.exe (PID 9001)' in text and '| Write-Output "Ω 😀"' in text
+    else:
+        assert 'Host: \\u5b9e\\u9a8c-LAB' in text
+        assert '-- \\u5de5\\u5177\\U0001f600.exe (PID 9001)' in text
+        assert '\\U0001f600"' in text

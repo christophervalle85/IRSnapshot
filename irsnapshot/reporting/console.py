@@ -5,7 +5,7 @@ from rich.console import Console
 from rich.text import Text
 
 from irsnapshot.models import InvestigationReport
-from irsnapshot.reporting.process_tree import render_process_tree, safe_text
+from irsnapshot.reporting.process_tree import MarkedText, render_process_tree, safe_text
 from irsnapshot.severity import Severity
 
 # Keeps one long script from pushing the other findings out of view.
@@ -18,7 +18,7 @@ def render_console(report: InvestigationReport, console: Console) -> None:
     snapshot, analysis = report.snapshot, report.analysis
 
     def line(value: object = '') -> None:
-        console.print(Text(safe_text(str(value), console.encoding)))
+        console.print(MarkedText(safe_text(str(value), console.encoding), '    > '))
 
     def decoded_block(text: str) -> None:
         # Every row is marked, wrapped ones too, so the text cannot pass for a report line.
@@ -90,7 +90,7 @@ def render_console(report: InvestigationReport, console: Console) -> None:
     line('Process ancestry retains uncertain parent statuses; correlations do not inherit severity.')
     represented = {node.process_id for node in analysis.process_tree.nodes}
     processes = [process for process in snapshot.processes if process.artifact_id in represented]
-    console.print(render_process_tree(analysis.process_tree, processes, console.encoding))
+    console.print(render_process_tree(analysis.process_tree, processes, console.encoding, console.width))
     for process in sorted(snapshot.processes, key=lambda item: (item.pid, item.artifact_id.int)):
         if process.artifact_id not in represented:
             line(f'  {process.name or "unknown"} (PID {process.pid}): not represented in tree')

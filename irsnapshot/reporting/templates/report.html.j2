@@ -64,7 +64,7 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
 </section>
 <section id="findings"><h2>Findings · {{ findings|length }}</h2>
 {% for finding in findings %}<article id="finding-{{ finding.finding_id }}">
-<span class="status {{ finding.severity.value }}">{{ finding.severity.value }}</span> <code>{{ finding.rule_id }}</code><h3>{{ finding.title }}</h3><p>{{ finding.description }}</p>
+<span class="status {{ finding.severity.value }}">{{ finding.severity.value }}</span> <code>{{ finding.rule_id }}</code><h3>{{ finding.title }}</h3><p>{{ finding.description|visible_lines }}</p>
 {% if finding.mitre_technique %}<p>MITRE technique: {{ finding.mitre_technique }}</p>{% endif %}
 {% if finding.next_steps %}<h4>What to check next</h4><ol>{% for step in finding.next_steps %}<li>{{ step }}</li>{% endfor %}</ol>{% endif %}
 {% for evidence in finding.evidence if evidence.field == 'decoded_command' %}<h4>Decoded command</h4><p class="note">{% if evidence.value is string %}<strong>Do not paste into PowerShell.</strong> {% endif %}{{ evidence.explanation }}</p>

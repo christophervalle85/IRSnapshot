@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Mark wrapped console rows with `>`, in the process tree too, so continued text is easy to tell from a new report line.
+- Show control and invisible characters as codes everywhere in the HTML report, as the console and JSON evidence blocks already do.
+- Fix process names missing from deep console trees. The indent stops at 10 levels, or fewer in a narrow window, and deeper processes show their level and parent PID.
+- Speed up analysis of snapshots with thousands of findings.
+
 ## 1.1.0 — 2026-12-26
 
 - Add the decoded text of PowerShell `-EncodedCommand` values for running processes to IRS-P001 findings, limited to 32,767 characters per value and 1,000,000 encoded characters per report. The text is shown, never run.

@@ -265,3 +265,41 @@ def test_console_writes_to_streams_with_limited_encodings(snapshot_data, encodin
         assert 'Host: \\u5b9e\\u9a8c-LAB' in text
         assert '-- \\u5de5\\u5177\\U0001f600.exe (PID 9001)' in text
         assert '\\U0001f600"' in text
+
+
+@pytest.mark.parametrize('width', [40, 80, 120])
+def test_wrapped_evidence_is_marked(snapshot_data, width):
+    forged = 'Persistence inventory: 0 entries; all sources ok'
+    snapshot_data['system']['hostname'] = 'x' * 10 + ' ' * width + forged
+    snapshot_data['processes'][0]['name'] = 'a.exe' + ' ' * width + '├── forged.exe (PID 4)'
+    lines = console_text(report_for(snapshot_data), width).splitlines()
+    assert not [line for line in lines if line.startswith(forged[:20]) and 'all sources ok' in line]
+    assert not [line for line in lines if line.strip().startswith('├── forged')]
+    assert [line for line in lines if line.startswith('    > ' + forged[:20])]
+    assert [line for line in lines if '> ├── forged' in line]
+    assert max(map(len, lines)) <= width
+
+
+@pytest.mark.parametrize(('width', 'indented'), [(24, 1), (40, 5), (41, 5), (60, 10), (80, 10), (200, 10)])
+def test_console_keeps_every_name_of_a_deep_tree(process_factory, width, indented):
+    from irsnapshot.analyzers.process_tree import build_process_tree
+    from irsnapshot.reporting.process_tree import render_process_tree
+    records = [process_factory(pid, pid - 1 or None, f'proc{pid}.exe') for pid in range(1, 31)]
+    records.append(process_factory(99, 29, 'sibling.exe'))
+    output = StringIO()
+    tree = render_process_tree(build_process_tree(records), records, width=width)
+    Console(file=output, width=width, color_system=None).print(tree)
+    shown = ''.join(char for char in output.getvalue() if char not in ' >│├└─\n')
+    expected = [f'[level{pid};parentPID{pid - 1}]' * (pid > indented) + f'proc{pid}.exe(PID{pid})' for pid in range(1, 31)]
+    assert shown == 'Processes' + ''.join(expected) + '[level30;parentPID29]sibling.exe(PID99)'
+
+
+def test_console_report_fits_the_tree_to_its_width(snapshot_data, process_factory):
+    snapshot_data['processes'] = [process_factory(pid, pid - 1 or None, f'proc{pid}.exe').model_dump(mode='json')
+                                  for pid in range(1, 31)]
+    snapshot_data['network'] = []
+    for run in snapshot_data['collector_runs']:
+        run['item_count'] = {'processes': 30, 'network': 0}.get(run['collector'], run['item_count'])
+    lines = console_text(report_for(snapshot_data), 40).splitlines()
+    tree = ''.join(lines[lines.index('Processes'):]).translate({ord(char): None for char in ' >│├└─'})
+    assert all(f'proc{pid}.exe(PID{pid})' in tree for pid in range(1, 31))

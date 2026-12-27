@@ -18,14 +18,23 @@ def _utc(value: datetime | None) -> str:
     return value.astimezone(UTC).isoformat().replace('+00:00', 'Z') + ' (UTC)' if value else 'unavailable'
 
 
+class _Layout(str):
+    """Text already made visible, with line breaks and tabs kept as layout."""
+
+
+def _visible(value: object) -> object:
+    """Show hidden characters as codes in every value the template prints."""
+    return safe_text(value) if isinstance(value, str) and not isinstance(value, _Layout) and not hasattr(value, '__html__') else value
+
+
 def _json(value: object) -> str:
     lines = json.dumps(value, ensure_ascii=False, indent=2).split('\n')
-    return '\n'.join(escape_hidden(line, lambda char: json.dumps(char)[1:-1]) for line in lines)
+    return _Layout('\n'.join(escape_hidden(line, lambda char: json.dumps(char)[1:-1]) for line in lines))
 
 
 def _visible_lines(value: str) -> str:
     """Keep line breaks and tabs as layout; show other hidden characters as codes."""
-    return re.sub(r'[^\n\t]+', lambda match: safe_text(match[0]), value.replace('\r\n', '\n'))
+    return _Layout(re.sub(r'[^\n\t]+', lambda match: safe_text(match[0]), value.replace('\r\n', '\n')))
 
 
 def render_html(report: InvestigationReport) -> str:
@@ -53,7 +62,7 @@ def render_html(report: InvestigationReport) -> str:
     raw_groups = [('system', [snapshot.system] if snapshot.system else []),
                   *[(name, getattr(snapshot, name)) for name in
                     ('processes', 'network', 'users', 'services', 'scheduled_tasks', 'persistence')]]
-    environment = Environment(autoescape=True, undefined=StrictUndefined, keep_trailing_newline=True)
+    environment = Environment(autoescape=True, undefined=StrictUndefined, keep_trailing_newline=True, finalize=_visible)
     environment.filters.update(utc=_utc, evidence_json=_json, visible_lines=_visible_lines)
     template = environment.from_string(files('irsnapshot.reporting').joinpath('templates/report.html.j2').read_text(encoding='utf-8'))
     rendered = template.render(

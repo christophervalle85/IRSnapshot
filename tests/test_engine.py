@@ -30,7 +30,8 @@ def test_all_defaults_and_benign_result(snapshot_data):
     snapshot = SystemSnapshot.model_validate(snapshot_data)
     before = snapshot.model_dump_json()
     result = analyze(snapshot)
-    assert result.complete and result.findings == [] and result.ruleset_version == '1.0.0'
+    assert result.complete and result.findings == [] and result.ruleset_version == '1.1.0'
+    assert result.schema_version == '1.1'
     assert len(result.process_tree.nodes) == len(snapshot.processes)
     assert len(result.network_links) == len(snapshot.network)
     assert result.timeline
@@ -57,7 +58,7 @@ def test_isolated_mutation_failure_survives_and_source_unchanged(snapshot_data):
     assert snapshot.model_dump_json() == before
 
 
-@pytest.mark.parametrize('problem', ['unknown_artifact', 'wrong_rule', 'wrong_severity', 'wrong_title', 'wrong_pid', 'none', 'dict'])
+@pytest.mark.parametrize('problem', ['unknown_artifact', 'wrong_rule', 'wrong_severity', 'wrong_title', 'wrong_steps', 'wrong_pid', 'none', 'dict'])
 def test_malformed_rule_is_an_issue_and_other_rules_continue(snapshot_data, problem):
     analyze, Rule = api()
     def broken(c):
@@ -68,6 +69,7 @@ def test_malformed_rule_is_an_issue_and_other_rules_continue(snapshot_data, prob
         elif problem == 'wrong_rule': f.rule_id = 'OTHER'
         elif problem == 'wrong_severity': f.severity = Severity.CRITICAL
         elif problem == 'wrong_title': f.title = 'Wrong'
+        elif problem == 'wrong_steps': f.next_steps = ['Do something else.']
         elif problem == 'wrong_pid': f.pids = [999999]
         elif problem == 'none': return None
         elif problem == 'dict': return [f.model_dump()]
@@ -187,3 +189,27 @@ def test_default_review_analysis_is_identical_after_inventory_reordering():
     snapshot.path_context.environment.reverse()
     assert analyze(snapshot).model_dump_json() == first.model_dump_json()
     assert len(first.findings) == 13
+
+
+@pytest.mark.parametrize('steps', [['A list is mutable.'], 'One string.', ('',), (1,), None])
+def test_malformed_next_steps_are_isolated_as_rule_metadata(snapshot_data, steps):
+    analyze, Rule = api()
+    broken = Rule('X001', 'Test rule', Severity.LOW, lambda c: [finding(c)], next_steps=steps)
+    good = Rule('X002', 'Test rule', Severity.LOW, lambda c: [finding(c, rule_id='X002')])
+    result = analyze(SystemSnapshot.model_validate(snapshot_data), [broken, good])
+    assert [f.rule_id for f in result.findings] == ['X002']
+    assert [i.rule_id for i in result.issues] == ['X001']
+
+
+def test_rule_next_steps_reach_the_analysis_in_order(snapshot_data):
+    analyze, Rule = api()
+    from irsnapshot.rules.base import make_finding
+    def evaluate(c):
+        process = c.snapshot.processes[0]
+        return [make_finding(c, rule, artifact_ids=[process.artifact_id], description='Synthetic review.',
+                             evidence=[EvidenceItem(artifact_id=process.artifact_id, field='name', value='test',
+                                                    explanation='Synthetic evidence')])]
+    rule = Rule('X001', 'Test rule', Severity.LOW, evaluate, next_steps=('Second letter B.', 'First letter A.'))
+    result = analyze(SystemSnapshot.model_validate(snapshot_data), [rule])
+    assert result.complete
+    assert result.findings[0].next_steps == ['Second letter B.', 'First letter A.']

@@ -4,9 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "irsnapshot"
-version = "1.0.0"
+version = "1.1.0"
 description = "A bounded Windows incident-response snapshot tool"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "Jinja2>=3.1,<4",

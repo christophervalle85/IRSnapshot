@@ -371,3 +371,221 @@ def test_real_collectors_integrate_through_typed_adapter_and_round_trip(tmp_path
     assert InvestigationReport.model_validate_json((output / 'analysis.json').read_bytes()) == report
     assert 'example-host' in (output / 'report.html').read_text()
     assert report.analysis.network_links[0].process_id == report.snapshot.processes[0].artifact_id
+
+
+def _runs(snapshot):
+    return {run.collector: run for run in snapshot.collector_runs}
+
+
+def _process_item(context, number, **fields):
+    from irsnapshot.models import ProcessArtifact
+    return ProcessArtifact(artifact_id=UUID(int=number), observed_at=context.clock(), pid=number, **fields)
+
+
+def _timed_result(context, name, build, status=CollectionStatus.OK, issues=()):
+    """Build items inside the run interval, as real collectors do."""
+    start = context.clock()
+    items = build()
+    end = context.clock()
+    return CollectorResult(items=items, run=CollectorRun(
+        collector=name, status=status, started_at=start, finished_at=end, item_count=len(items),
+        scope=["fixture scope"],
+        issues=[CollectionIssue(collector=name, category="unavailable", observed_at=end, **issue)
+                for issue in issues]))
+
+
+def test_invalid_unicode_text_is_replaced_and_the_snapshot_can_be_saved(monkeypatch, tmp_path):
+    from irsnapshot.storage import load_snapshot, write_snapshot
+    returned = {}
+    def processes(context):
+        returned["raw"] = _timed_result(context, CollectorName.PROCESSES, lambda: [
+            _process_item(context, 60, name="bad\ud800.exe", command_line=["tool.exe", "\udfffx", "\U0001f600"]),
+            _process_item(context, 61, name="caf\u00e9 \U0001f600.exe", command_line=["ok"])])
+        return returned["raw"]
+    _install_collectors(monkeypatch, {CollectorName.PROCESSES: processes})
+
+    snapshot = collect_snapshot(_context())
+
+    assert [item.name for item in snapshot.processes] == ["bad\ufffd.exe", "caf\u00e9 \U0001f600.exe"]
+    assert snapshot.processes[0].command_line == ["tool.exe", "\ufffdx", "\U0001f600"]
+    assert snapshot.processes[1] == returned["raw"].items[1]
+    assert returned["raw"].items[0].name == "bad\ud800.exe"
+    assert returned["raw"].run.status == CollectionStatus.OK and returned["raw"].run.issues == []
+    runs = _runs(snapshot)
+    run = runs.pop(CollectorName.PROCESSES)
+    assert run.status == CollectionStatus.PARTIAL
+    assert [issue.category for issue in run.issues] == ["invalid_data"]
+    assert "bad" not in run.issues[0].model_dump_json()
+    assert all(other.status == CollectionStatus.OK and other.issues == [] for other in runs.values())
+    path = tmp_path / "snapshot.json"
+    write_snapshot(snapshot, path)
+    assert load_snapshot(path) == snapshot
+
+
+def test_invalid_unicode_in_system_text_is_saved_replaced_but_collected_with_the_original(monkeypatch):
+    seen = {}
+    def system(context):
+        result = _system(context)
+        item = result.items[0]
+        item.system.hostname = "host\ud800"
+        item.system.collector_sid = "S-1-5\udc00"
+        item.path_context.known_paths[0].path = "C:\\Users\\\ud800"
+        return result
+    def processes(context):
+        seen["path"] = context.path_context.known_paths[0].path
+        seen["sid"] = context.collector_sid
+        return _result(context, CollectorName.PROCESSES)
+    _install_collectors(monkeypatch, {CollectorName.SYSTEM: system, CollectorName.PROCESSES: processes})
+
+    snapshot = collect_snapshot(_context())
+
+    assert seen == {"path": "C:\\Users\\\ud800", "sid": "S-1-5\udc00"}
+    assert snapshot.system.collector_sid == "S-1-5\ufffd"
+    assert snapshot.system.hostname == "host\ufffd"
+    assert snapshot.path_context.known_paths[0].path == "C:\\Users\\\ufffd"
+    assert [issue.category for issue in _runs(snapshot)[CollectorName.SYSTEM].issues] == ["invalid_data"]
+
+
+def test_persistence_is_derived_from_replaced_service_and_task_text(monkeypatch, tmp_path):
+    from irsnapshot.models import ScheduledTaskArtifact, TaskAction
+    from irsnapshot.storage import write_snapshot
+    def services(context):
+        return _timed_result(context, CollectorName.SERVICES, lambda: [ServiceArtifact(
+            artifact_id=UUID(int=70), observed_at=context.clock(), name="svc", command="C:\\s\ud800.exe")])
+    def tasks(context):
+        return _timed_result(context, CollectorName.SCHEDULED_TASKS, lambda: [ScheduledTaskArtifact(
+            artifact_id=UUID(int=71), observed_at=context.clock(), name="task", task_path="\\task",
+            actions=[TaskAction(kind="exec", executable="C:\\t.exe", arguments="\udc00")])])
+    def persistence(context, services, tasks):
+        return _timed_result(context, CollectorName.PERSISTENCE, lambda: [
+            PersistenceArtifact(artifact_id=UUID(int=72), observed_at=context.clock(), kind="service",
+                                location="Services", entry_name="svc", command=services[0].command,
+                                source_artifact_id=services[0].artifact_id),
+            PersistenceArtifact(artifact_id=UUID(int=73), observed_at=context.clock(), kind="scheduled_task",
+                                location="Tasks", entry_name="task", command=tasks[0].actions[0].arguments,
+                                source_artifact_id=tasks[0].artifact_id, action_index=0)])
+    _install_collectors(monkeypatch, {CollectorName.SERVICES: services,
+                                     CollectorName.SCHEDULED_TASKS: tasks,
+                                     CollectorName.PERSISTENCE: persistence})
+
+    snapshot = collect_snapshot(_context())
+
+    assert snapshot.services[0].command == "C:\\s\ufffd.exe"
+    assert snapshot.scheduled_tasks[0].actions[0].arguments == "\ufffd"
+    assert [item.command for item in snapshot.persistence] == ["C:\\s\ufffd.exe", "\ufffd"]
+    runs = _runs(snapshot)
+    for name in (CollectorName.SERVICES, CollectorName.SCHEDULED_TASKS):
+        assert [issue.category for issue in runs[name].issues] == ["invalid_data"]
+    # Its own text was already clean, so only the incomplete sources are reported.
+    assert [issue.category for issue in runs[CollectorName.PERSISTENCE].issues] == ["unavailable"]
+    write_snapshot(snapshot, tmp_path / "snapshot.json")
+
+
+@pytest.mark.parametrize("status", [CollectionStatus.PARTIAL, CollectionStatus.FAILED, CollectionStatus.SKIPPED])
+def test_invalid_unicode_in_issue_text_keeps_the_reported_status(monkeypatch, tmp_path, status):
+    from irsnapshot.storage import write_snapshot
+    def network(context):
+        return _timed_result(context, CollectorName.NETWORK, lambda: [], status,
+                             issues=[dict(message="Source unavailable", target="a\ud800"),
+                                     dict(message="Another", target="b")])
+    _install_collectors(monkeypatch, {CollectorName.NETWORK: network})
+
+    snapshot = collect_snapshot(_context())
+
+    run = _runs(snapshot)[CollectorName.NETWORK]
+    assert run.status == status
+    assert [issue.target for issue in run.issues] == ["a\ufffd", "b", None]
+    assert [issue.category for issue in run.issues] == ["unavailable", "unavailable", "invalid_data"]
+    write_snapshot(snapshot, tmp_path / "snapshot.json")
+
+
+def test_invalid_unicode_in_a_required_field_and_scope_is_replaced(monkeypatch):
+    def users(context):
+        from irsnapshot.models import UserArtifact
+        result = _timed_result(context, CollectorName.USERS, lambda: [UserArtifact(
+            artifact_id=UUID(int=80), observed_at=context.clock(), name="x", source="current_token")])
+        result.items[0].name = "\ud800"
+        result.run.scope = ["scope\ud800"]
+        return result
+    _install_collectors(monkeypatch, {CollectorName.USERS: users})
+
+    snapshot = collect_snapshot(_context())
+
+    assert snapshot.users[0].name == "\ufffd"
+    run = _runs(snapshot)[CollectorName.USERS]
+    assert run.scope == ["scope\ufffd"]
+    assert [issue.category for issue in run.issues] == ["invalid_data"]
+
+
+def test_records_with_an_invalid_unicode_name_are_kept_with_the_character_replaced(monkeypatch, tmp_path):
+    from irsnapshot.collectors.contracts import TaskRecord, TasksResponse, UserRecord, UsersResponse, WindowsQuery
+    from irsnapshot.collectors.scheduled_tasks import collect as collect_tasks
+    from irsnapshot.collectors.services import collect as collect_services
+    from irsnapshot.collectors.users import collect as collect_users
+    from irsnapshot.storage import load_snapshot, write_snapshot
+    def service(name):
+        return SimpleNamespace(
+            name=lambda: name, display_name=lambda: "Example", status=lambda: "running",
+            binpath=lambda: "C:\\Program Files\\Example\\svc.exe", start_type=lambda: "auto",
+            username=lambda: "LocalSystem", pid=lambda: 45)
+    def run_query(query, *args, **kwargs):
+        if query == WindowsQuery.USERS:
+            return UsersResponse(items=[UserRecord(name="u\ud800", source="local_account")])
+        return TasksResponse(items=[TaskRecord(name="t\ud800", task_path="\\t\ud800")])
+    adapter = Adapter()
+    adapter.service_iter = lambda: iter([service("Good"), service("Bad\ud800")])
+    adapter.sessions = lambda: []
+    adapter.run_query = run_query
+    _install_collectors(monkeypatch, {
+        CollectorName.SERVICES: collect_services, CollectorName.USERS: collect_users,
+        CollectorName.SCHEDULED_TASKS: collect_tasks})
+
+    snapshot = collect_snapshot(_context(adapter))
+
+    assert [item.name for item in snapshot.services] == ["Good", "Bad\ufffd"]
+    assert snapshot.services[1].command == snapshot.services[0].command
+    assert [item.name for item in snapshot.users] == ["u\ufffd"]
+    assert [item.task_path for item in snapshot.scheduled_tasks] == ["\\t\ufffd"]
+    for name in (CollectorName.SERVICES, CollectorName.USERS, CollectorName.SCHEDULED_TASKS):
+        run = _runs(snapshot)[name]
+        assert run.status == CollectionStatus.PARTIAL
+        assert [issue.category for issue in run.issues] == ["invalid_data"]
+    write_snapshot(snapshot, tmp_path / "snapshot.json")
+    assert load_snapshot(tmp_path / "snapshot.json") == snapshot
+
+
+def test_startup_folder_with_an_invalid_unicode_path_is_still_read(monkeypatch, tmp_path):
+    from contextlib import nullcontext
+    from irsnapshot.collectors.contracts import RunResponse
+    from irsnapshot.collectors.persistence import collect as collect_persistence
+    from irsnapshot.collectors.windows import WindowsAdapter
+    from irsnapshot.storage import write_snapshot
+    folder = "C:\\Users\\al\ud800\\Startup"
+    metadata = SimpleNamespace(st_mode=0o100644, st_file_attributes=0)
+    def existing(path):
+        if not folder.startswith(path.rstrip("\\")):
+            raise FileNotFoundError(path)
+        return metadata
+    def scandir(path):
+        existing(path)
+        return nullcontext([SimpleNamespace(path=path + "\\tool.exe", stat=lambda follow_symlinks: metadata)])
+    adapter = WindowsAdapter(
+        native=SimpleNamespace(architecture=lambda: "AMD64", drive_type=lambda root: 3),
+        platform_name="Windows", pointer_bits=64, scandir=scandir, lstat=existing)
+    adapter.read_run_values = lambda owner_sid: RunResponse()
+    def system(context):
+        result = _system(context)
+        result.items[0].path_context.known_paths = [
+            KnownPath(kind="startup", path=folder, source="fixture"),
+            KnownPath(kind="common_startup", path=folder, source="fixture")]
+        return result
+    _install_collectors(monkeypatch, {
+        CollectorName.SYSTEM: system, CollectorName.PERSISTENCE: collect_persistence})
+
+    snapshot = collect_snapshot(_context(adapter))
+
+    assert [item.location for item in snapshot.persistence] == ["C:\\Users\\al\ufffd\\Startup\\tool.exe"] * 2
+    assert snapshot.path_context.known_paths[0].path == "C:\\Users\\al\ufffd\\Startup"
+    for name in (CollectorName.SYSTEM, CollectorName.PERSISTENCE):
+        assert [issue.category for issue in _runs(snapshot)[name].issues] == ["invalid_data"]
+    write_snapshot(snapshot, tmp_path / "snapshot.json")

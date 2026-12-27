@@ -1,4 +1,6 @@
 """Standalone analyst reporting and safe publication contracts."""
+from base64 import b64encode
+from html import unescape
 import json
 from html.parser import HTMLParser
 from pathlib import Path
@@ -175,3 +177,87 @@ def test_empty_incomplete_network_exposes_status_and_coverage_link(status):
     assert status in ''.join(Document(network).text)
     assert '#coverage-network' in Document(network).links
     assert 'coverage-network' in Document(rendered).ids
+
+
+def decoded_report(snapshot_data, value):
+    snapshot_data['processes'][0].update(name='powershell.exe', executable='C:\\Example\\powershell.exe',
+                                         command_line=['powershell.exe', '-EncodedCommand', value])
+    return report_for(SystemSnapshot.model_validate(snapshot_data))
+
+
+def encode(text):
+    return b64encode(text.encode('utf-16-le')).decode()
+
+
+def finding_html(rendered):
+    return rendered.split('<article id="finding-', 1)[1].split('</article>', 1)[0]
+
+
+def decoded_block(rendered):
+    return unescape(finding_html(rendered).split('<pre>\n', 1)[1].split('</pre>', 1)[0])
+
+
+def test_decoded_command_is_open_readable_and_shown_once(snapshot_data):
+    from irsnapshot.reporting.html_report import render_html
+    rendered = render_html(decoded_report(snapshot_data, encode('\r\nWrite-Output "one"\r\n\t  Write-Output "实验 café 😀"')))
+    finding = finding_html(rendered)
+    assert decoded_block(rendered) == '\nWrite-Output "one"\n\t  Write-Output "实验 café 😀"'
+    assert finding.index('MITRE technique: T1027.010') < finding.index('What to check next') < finding.index('Decoded command') < finding.index('<details>')
+    assert '<strong>Do not paste into PowerShell.</strong> Decoded from the captured command line.' in finding
+    assert 'Evidence · decoded_command' not in finding and finding.count('实验') == 1
+
+
+def test_next_steps_are_a_numbered_list_and_empty_metadata_has_no_heading(snapshot_data):
+    from irsnapshot.reporting.html_report import render_html
+    report = decoded_report(snapshot_data, encode('Write-Output "x"'))
+    finding = finding_html(render_html(report))
+    assert '<h4>What to check next</h4><ol><li>Read the decoded command' in finding
+    assert finding.count('<li>') == 3
+    for item in report.analysis.findings:
+        item.mitre_technique, item.next_steps = None, []
+    finding = finding_html(render_html(report))
+    assert 'What to check next' not in finding and '<ol>' not in finding and 'MITRE' not in finding
+
+
+def test_undecoded_value_shows_its_reason_instead_of_null(snapshot_data):
+    from irsnapshot.reporting.html_report import render_html
+    finding = finding_html(render_html(decoded_report(snapshot_data, 'not*valid*text')))
+    assert '<p class="note">Not decoded: the value is not valid encoded text. The original value is in the command_line evidence.</p>' in finding
+    assert 'null' not in finding and 'Do not paste' not in finding
+
+
+def test_partly_invalid_text_keeps_replacement_characters_and_says_so(snapshot_data):
+    from irsnapshot.reporting.html_report import render_html
+    value = b64encode('Write-Output "x"'.encode('utf-16-le') + b'\x07').decode()
+    rendered = render_html(decoded_report(snapshot_data, value))
+    assert decoded_block(rendered) == 'Write-Output "x"\ufffd'
+    assert 'Some bytes were not valid text' in finding_html(rendered)
+
+
+def test_decoded_markup_and_hidden_characters_stay_inert(snapshot_data):
+    from irsnapshot.reporting.html_report import render_html
+    marker = 'zq-marker'
+    text = f'{marker} <script>alert(1)</script></pre> {{{{ 7*7 }}}} {{% if %}} [bold]x[/bold] \u202e\x00\u3164\ufe0f\U000e0100\rend'
+    report = decoded_report(snapshot_data, encode(text))
+    rendered = render_html(report)
+    document = Document(rendered)
+    assert 'script' not in document.tags
+    assert decoded_block(rendered) == (
+        f'{marker} <script>alert(1)</script></pre> {{{{ 7*7 }}}} {{% if %}} [bold]x[/bold] '
+        '\\u202e\\x00\\u3164\\ufe0f\\U000e0100\\rend')
+    assert not any(char in rendered for char in '\u202e\x00\u3164\ufe0f\U000e0100\r')
+    assert not any(marker in value for value in document.ids + document.links)
+    for finding in report.analysis.findings:
+        assert marker not in ' '.join([finding.title, finding.description, *finding.next_steps])
+
+
+def test_json_evidence_escapes_hidden_characters_and_stays_valid(snapshot_data):
+    from irsnapshot.reporting.html_report import render_html
+    name = '实验 café 😀 \u202e\u200b\x7f\u3164\ufe0f\U000e0100\n"\\'
+    snapshot_data['users'][0]['name'] = name
+    report = report_for(SystemSnapshot.model_validate(snapshot_data))
+    rendered = render_html(report)
+    block = unescape(rendered.split('User and session inventory', 1)[1].split('<pre>', 1)[1].split('</pre>', 1)[0])
+    assert json.loads(block) == report.snapshot.users[0].model_dump(mode='json')
+    assert '实验 café 😀 \\u202e\\u200b\\u007f\\u3164\\ufe0f\\udb40\\udd00\\n' in block
+    assert block.startswith('{\n  "')

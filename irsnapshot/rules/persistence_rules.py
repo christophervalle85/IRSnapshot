@@ -342,18 +342,36 @@ R001 = Rule(
     title="Run-key target in a user-writable directory",
     severity=Severity.MEDIUM,
     evaluator=_evaluate_r001,
+    mitre_technique="T1547.001 Registry Run Keys / Startup Folder",
+    next_steps=(
+        "Confirm the program with the account owner.",
+        "Check the target's signature and creation time.",
+        "Check whether it is running now.",
+    ),
 )
 R002 = Rule(
     rule_id="IRS-R002",
     title="Scheduled-task target in AppData or TEMP",
     severity=Severity.MEDIUM,
     evaluator=_evaluate_r002,
+    mitre_technique="T1053.005 Scheduled Task",
+    next_steps=(
+        "Review the task's author, triggers and account.",
+        "Inspect the target file.",
+        "Check task history for past runs.",
+    ),
 )
 R003 = Rule(
     rule_id="IRS-R003",
     title="Service executable in a user-writable directory",
     severity=Severity.HIGH,
     evaluator=_evaluate_r003,
+    mitre_technique="T1543.003 Windows Service",
+    next_steps=(
+        "Identify the product that installed it.",
+        "Check the file's signature and folder permissions.",
+        "Review the service account and start type.",
+    ),
 )
 
 PERSISTENCE_RULES = (R001, R002, R003)

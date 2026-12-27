@@ -227,6 +227,15 @@ def test_shortcut_reparse_and_mapped_remote_drive_preserved_without_query():
     assert result.issues and not calls
 
 
+def test_shortcut_path_that_is_not_valid_unicode_does_not_stop_the_other_shortcuts():
+    good, bad = r'C:\Startup\good.lnk', 'C:\\Startup\\bad\ud800.lnk'
+    a, calls = adapter({'kind': 'shortcuts', 'items': [{'path': good, 'target_path': r'C:\good.exe'}], 'issues': []})
+    result = a.run_query(WindowsQuery.SHORTCUTS, ShortcutInputs(paths=[bad, good]))
+    assert {item.path: item.target_path for item in result.items} == {bad: None, good: r'C:\good.exe'}
+    assert [issue.target for issue in result.issues] == [bad]
+    assert json.loads(calls[0][1]['input']) == {'paths': [good]}
+
+
 def test_unknown_sid_does_not_promote_per_user_environment_to_global():
     def denied():
         raise PermissionError('token denied')

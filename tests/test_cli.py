@@ -18,10 +18,11 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 runner = CliRunner()
 
 
-def assert_milestone_help(output: str) -> None:
+def assert_help(output: str) -> None:
     # Rich can force ANSI styles in CI even when CliRunner requests no color.
     output = Text.from_ansi(output).plain
-    assert "IRSnapshot Milestone 5" in output
+    assert "Collect a Windows triage snapshot" in " ".join(output.split())
+    assert "milestone" not in output.casefold()
     assert "--version" in output
     assert "--help" in output
     assert "analyze" in output
@@ -41,14 +42,14 @@ def test_help_describes_all_available_commands() -> None:
     result = runner.invoke(app, ["--help"], color=False)
 
     assert result.exit_code == 0
-    assert_milestone_help(result.stdout)
+    assert_help(result.stdout)
 
 
 def test_bare_invocation_prints_help_and_succeeds() -> None:
     result = runner.invoke(app, [], color=False)
 
     assert result.exit_code == 0
-    assert_milestone_help(result.stdout)
+    assert_help(result.stdout)
 
 
 def test_nonexistent_command_is_a_usage_error() -> None:
@@ -86,7 +87,7 @@ def test_python_module_entry_point(
     if arguments == ("--version",):
         assert result.stdout.strip() == f"IRSnapshot {__version__}"
     elif arguments in {("--help",), ()}:
-        assert_milestone_help(result.stdout)
+        assert_help(result.stdout)
     else:
         assert "No such command 'unknown-command'" in result.stderr
 
@@ -171,3 +172,16 @@ def test_subprocess_renders_malicious_evidence_literally(tmp_path, snapshot_data
     assert result.returncode == 0, result.stderr
     assert '[red]host[/red]\\x1b[2J\\rspoof' in result.stdout
     assert '\x1b' not in result.stdout
+
+
+@pytest.mark.parametrize('command', ['analyze', 'report'])
+def test_snapshot_with_invalid_unicode_text_is_rejected_as_bad_input(tmp_path, snapshot_data, command):
+    import json
+    snapshot_data['system']['hostname'] = 'private-host\ud800'
+    source, output = tmp_path / 'input.json', tmp_path / 'output'
+    source.write_text(json.dumps(snapshot_data), encoding='utf-8')
+    result = runner.invoke(app, [command, str(source), '--output', str(output)])
+    assert result.exit_code == 2, result.output
+    assert 'not valid Unicode' in result.output
+    assert 'private-host' not in result.output
+    assert not output.exists()

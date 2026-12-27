@@ -1,5 +1,6 @@
 """Contract tests for deterministic process findings over inert evidence."""
 
+import base64
 from dataclasses import FrozenInstanceError
 from datetime import UTC, datetime
 from uuid import UUID, uuid5
@@ -117,6 +118,7 @@ def test_rule_base_preserves_metadata_evidence_and_deterministic_identity(
         severity=Severity.HIGH,
         evaluator=evaluator,
         mitre_technique="T0000",
+        next_steps=("Check the first record.", "Check the second record."),
     )
     finding = rule.evaluate(context)[0]
     expected_id = uuid5(
@@ -134,6 +136,7 @@ def test_rule_base_preserves_metadata_evidence_and_deterministic_identity(
     assert finding.title == rule.title
     assert finding.severity == Severity.HIGH
     assert finding.mitre_technique == "T0000"
+    assert finding.next_steps == ["Check the first record.", "Check the second record."]
     assert finding.artifact_ids == [one.artifact_id, two.artifact_id]
     assert finding.pids == [11, 12]
     assert finding.evidence == evidence
@@ -274,6 +277,26 @@ def test_office_direct_child_rules_require_a_verified_direct_link(
         "relationship",
     }
     assert "publisher" in finding.description.casefold()
+
+
+@pytest.mark.parametrize("arguments", [["cmd.exe", "/c", "echo example"], None])
+def test_office_child_findings_show_the_command_line_or_say_it_is_missing(
+    snapshot_data, process_factory, arguments
+):
+    parent = _process(process_factory, 30, r"C:\Office\WINWORD.EXE", ["WINWORD.EXE"])
+    child = _process(
+        process_factory,
+        31,
+        r"C:\Windows\System32\cmd.exe",
+        arguments,
+        ppid=30,
+        created_at=datetime(2026, 9, 17, 14, 1, tzinfo=UTC),
+    )
+    finding = _evaluate("IRS-P004", _snapshot(snapshot_data, [child, parent]))[0]
+
+    item = next(item for item in finding.evidence if item.field == "child.command_line")
+    assert (item.artifact_id, item.value) == (child.artifact_id, arguments)
+    assert ("not available" in item.explanation) is (arguments is None)
 
 
 @pytest.mark.parametrize(
@@ -670,3 +693,253 @@ def test_command_rule_malformed_url_authority_is_nonmatch(
         name, argv = "regsvr32.exe", ["regsvr32.exe", f"/i:{url}", "scrobj.dll"]
     process = _process(process_factory, 73, name, argv)
     assert _evaluate(rule_id, _snapshot(snapshot_data, [process])) == []
+
+
+RULE_GUIDANCE = {
+    "IRS-P001": ("T1027.010 Command Obfuscation", (
+        "Read the decoded command and note any URLs, files or accounts.",
+        "Check the parent process and user.",
+        "Ask the owner whether a management tool or script runs it.")),
+    "IRS-P002": ("T1564.003 Hidden Window", (
+        "Read the full command line, and the decoded text under IRS-P001 if present.",
+        "Check what started it.",
+        "Look for a matching scheduled task or logon script.")),
+    "IRS-P003": ("T1059.001 PowerShell", (
+        "Ask the user which document was open and where it came from.",
+        "Read the PowerShell command line.",
+        "Review its child processes and connections.")),
+    "IRS-P004": ("T1059.003 Windows Command Shell", (
+        "Ask which document or add-in was in use.",
+        "Read the cmd command line.",
+        "Review what cmd started.")),
+    "IRS-P005": ("T1059 Command and Scripting Interpreter", (
+        "Ask which document was open.",
+        "Find the script path in the command line.",
+        "Review the script as text without running it.")),
+    "IRS-P006": (None, (
+        "Check whether an install or update was running.",
+        "Check the file's signature and creation time.",
+        "Identify what started it.")),
+    "IRS-P007": (None, (
+        "Identify the application and whether the user installed it.",
+        "Check the file's signature.",
+        "Look for a startup entry pointing to it.")),
+    "IRS-P008": ("T1105 Ingress Tool Transfer", (
+        "Check the source address against approved sites without opening it.",
+        "Locate the output file and record its hash.",
+        "Identify who ran the command.")),
+    "IRS-P009": ("T1218.011 Rundll32", (
+        "Preserve the full command line.",
+        "Check the parent process.",
+        "Review connections and child processes.")),
+    "IRS-P010": ("T1218.010 Regsvr32", (
+        "Record the remote address without opening it.",
+        "Check the parent process and user.",
+        "Search proxy or DNS logs for it.")),
+    "IRS-R001": ("T1547.001 Registry Run Keys / Startup Folder", (
+        "Confirm the program with the account owner.",
+        "Check the target's signature and creation time.",
+        "Check whether it is running now.")),
+    "IRS-R002": ("T1053.005 Scheduled Task", (
+        "Review the task's author, triggers and account.",
+        "Inspect the target file.",
+        "Check task history for past runs.")),
+    "IRS-R003": ("T1543.003 Windows Service", (
+        "Identify the product that installed it.",
+        "Check the file's signature and folder permissions.",
+        "Review the service account and start type.")),
+}
+
+
+def test_every_rule_has_its_documented_technique_and_next_steps():
+    from irsnapshot.rules import DEFAULT_RULES
+
+    assert {rule.rule_id: (rule.mitre_technique, rule.next_steps) for rule in DEFAULT_RULES} == RULE_GUIDANCE
+
+
+def _encoded(text):
+    return base64.b64encode(text.encode("utf-16-le")).decode("ascii")
+
+
+def _decoded_items(snapshot_data, process_factory, values):
+    """Return IRS-P001 decoded_command evidence in process order."""
+
+    processes = [
+        _process(process_factory, 100 + index, "powershell.exe", ["powershell.exe", "-enc", value])
+        for index, value in enumerate(values)
+    ]
+    findings = _evaluate("IRS-P001", _snapshot(snapshot_data, processes))
+    assert [finding.pids for finding in findings] == [[process.pid] for process in processes]
+    for finding, value in zip(findings, values):
+        option = next(item for item in finding.evidence if item.field == "host_option")
+        assert option.value == ["-enc", value]
+    return [
+        item for finding in findings for item in finding.evidence if item.field == "decoded_command"
+    ]
+
+
+INVALID_NOTE = "Some bytes were not valid text"
+APPEARANCE_NOTE = "may not read the way it looks"
+
+
+@pytest.mark.parametrize("text", ["Get-Date", "Get-Date\r\n\tGet-Host"])
+def test_p001_shows_plain_decoded_text_with_its_limits(snapshot_data, process_factory, text):
+    item, = _decoded_items(snapshot_data, process_factory, [_encoded(text)])
+
+    assert item.value == text
+    assert item.explanation == (
+        "Decoded from the captured command line. Not executed by IRSnapshot. "
+        "This does not show that it ran, or that it is all that ran. "
+        "May contain passwords; review before sharing."
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["caf\u00e9", "Get\u200b-Date", "\u202eGet-Date", "\ufeffGet-Date", "Get-Date\x00", "\x1b[2J", "\x7f"],
+)
+def test_p001_notes_hidden_or_non_ascii_characters(snapshot_data, process_factory, text):
+    item, = _decoded_items(snapshot_data, process_factory, [_encoded(text)])
+
+    assert item.value == text
+    assert APPEARANCE_NOTE in item.explanation
+    assert INVALID_NOTE not in item.explanation
+
+
+@pytest.mark.parametrize(
+    "data,text,appearance",
+    [(b"A\x00B", "A\ufffd", False), (b"\xe9\x00\x00\xd8", "\u00e9\ufffd", True)],
+)
+def test_p001_notes_invalid_bytes_and_combines_notes(
+    snapshot_data, process_factory, data, text, appearance
+):
+    item, = _decoded_items(snapshot_data, process_factory, [base64.b64encode(data).decode("ascii")])
+
+    assert item.value == text
+    assert "Not executed by IRSnapshot." in item.explanation
+    assert INVALID_NOTE in item.explanation
+    assert (APPEARANCE_NOTE in item.explanation) is appearance
+
+
+@pytest.mark.parametrize("value", ["opaque-data", "/NoProfile", "caf\u00e9", " "])
+def test_p001_keeps_the_finding_when_the_value_is_not_encoded_text(
+    snapshot_data, process_factory, value
+):
+    item, = _decoded_items(snapshot_data, process_factory, [value])
+
+    assert item.value is None
+    assert item.explanation == (
+        "Not decoded: the value is not valid encoded text. "
+        "The original value is in the command_line evidence."
+    )
+
+
+def test_p001_reports_an_encoded_value_that_starts_with_a_slash(snapshot_data, process_factory):
+    value = _encoded("\u2fffx")
+    assert value.startswith("/")
+    item, = _decoded_items(snapshot_data, process_factory, [value])
+    assert item.value == "\u2fffx"
+
+
+def _sized(length):
+    """Return a decodable value of exactly this many captured characters."""
+
+    encoded = "QQBB" * (length // 4)
+    return encoded + " " * (length - len(encoded))
+
+
+@pytest.mark.parametrize("length,decoded", [(32_766, True), (32_767, True), (32_768, False)])
+def test_p001_limits_the_length_of_one_value(snapshot_data, process_factory, length, decoded):
+    from irsnapshot.rules.process_rules import MAX_ENCODED_VALUE_CHARACTERS
+
+    assert MAX_ENCODED_VALUE_CHARACTERS == 32_767
+    item, = _decoded_items(snapshot_data, process_factory, [_sized(length)])
+    assert (item.value is not None) is decoded
+    assert ("too long" in item.explanation) is not decoded
+
+
+@pytest.mark.parametrize("last,decoded", [(16_989, True), (16_990, True), (16_991, False)])
+def test_p001_limits_the_total_length_in_one_report(snapshot_data, process_factory, last, decoded):
+    from irsnapshot.rules.process_rules import MAX_ENCODED_REPORT_CHARACTERS
+
+    assert MAX_ENCODED_REPORT_CHARACTERS == 1_000_000 == 30 * 32_767 + 16_990
+    items = _decoded_items(snapshot_data, process_factory, [_sized(32_767)] * 30 + [_sized(last)])
+    assert all(item.value is not None for item in items[:30])
+    assert (items[30].value is not None) is decoded
+    assert ("report limit" in items[30].explanation) is not decoded
+
+
+def test_p001_values_that_are_skipped_do_not_use_the_report_total(snapshot_data, process_factory):
+    items = _decoded_items(
+        snapshot_data,
+        process_factory,
+        # Too long, thirty full-size values, over the remaining total, then an exact fit.
+        [_sized(40_000), *[_sized(32_767)] * 30, _sized(16_992), _sized(16_990), _encoded("A")],
+    )
+
+    assert "too long" in items[0].explanation
+    assert all(item.value is not None for item in items[1:31])
+    assert "report limit" in items[31].explanation
+    assert items[32].value is not None
+    assert "report limit" in items[33].explanation
+
+
+def test_p001_report_total_is_applied_in_the_same_order_for_reordered_input(
+    snapshot_data, process_factory
+):
+    from irsnapshot.analyzers.engine import analyze_snapshot
+
+    processes = [
+        _process(process_factory, 100 + index, "powershell.exe",
+                 ["powershell.exe", "-enc", _sized(32_767)])
+        for index in range(32)
+    ]
+    forward = analyze_snapshot(_snapshot(snapshot_data, processes))
+    reverse = analyze_snapshot(_snapshot(snapshot_data, processes[::-1]))
+
+    assert forward.findings == reverse.findings
+    skipped = [
+        finding.pids for finding in forward.findings for item in finding.evidence
+        if item.field == "decoded_command" and item.value is None
+    ]
+    assert sorted(skipped) == [[130], [131]]
+
+
+def test_one_undecodable_command_does_not_affect_the_others(snapshot_data, process_factory):
+    from irsnapshot.analyzers.engine import analyze_snapshot
+
+    processes = [
+        _process(process_factory, pid, "powershell.exe", ["powershell.exe", "-enc", value])
+        for pid, value in ((81, _encoded("Get-Date")), (82, "not*base64"), (83, _encoded("Get-Host")))
+    ]
+    result = analyze_snapshot(_snapshot(snapshot_data, processes))
+
+    assert result.complete and result.issues == []
+    decoded = {
+        finding.pids[0]: item.value
+        for finding in result.findings if finding.rule_id == "IRS-P001"
+        for item in finding.evidence if item.field == "decoded_command"
+    }
+    assert decoded == {81: "Get-Date", 82: None, 83: "Get-Host"}
+
+
+def test_decoded_text_appears_only_as_p001_evidence_and_triggers_no_rule(
+    snapshot_data, process_factory, caplog
+):
+    from irsnapshot.analyzers.engine import analyze_snapshot
+
+    text = "powershell.exe -enc QQA= # marker-8d1f"
+    process = _process(
+        process_factory, 84, "powershell.exe",
+        ["powershell.exe", "-w", "Hidden", "-enc", _encoded(text)],
+    )
+    with caplog.at_level("DEBUG"):
+        result = analyze_snapshot(_snapshot(snapshot_data, [process]))
+
+    assert [finding.rule_id for finding in result.findings] == ["IRS-P001", "IRS-P002"]
+    assert result.model_dump_json().count("marker-8d1f") == 1
+    values = [(item.field, item.value) for item in result.findings[0].evidence]
+    assert ("decoded_command", text) in values
+    assert "decoded_command" not in {item.field for item in result.findings[1].evidence}
+    assert "opaque" not in result.model_dump_json()
+    assert "marker-8d1f" not in caplog.text

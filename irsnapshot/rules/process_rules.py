@@ -1,7 +1,8 @@
 """Ten deterministic process rules over captured, inert evidence.
 
-The command rules inspect already-tokenized argv only. They never decode a
-PowerShell value, join and reparse tokens, resolve a program, or execute data.
+The command rules inspect already-tokenized argv only. They never join and
+reparse tokens, resolve a program, or execute data. IRS-P001 decodes an
+EncodedCommand value once, as text for the reader; no rule matches on that text.
 Supported transfer/script forms are deliberately narrow:
 
 * certutil accepts exact ``-urlcache`` and ``-f`` no-value flags, optional
@@ -19,12 +20,17 @@ import ntpath
 import re
 from urllib.parse import urlsplit
 
-from irsnapshot.analyzers.commands import HostOption, parse_process_command
+from irsnapshot.analyzers.commands import HostOption, decode_encoded_command, parse_process_command
 from irsnapshot.analyzers.paths import PathAssessment, classify_path
 from irsnapshot.models import EvidenceItem, ProcessArtifact, ProcessNode
 from irsnapshot.rules.base import AnalysisContext, Rule, make_finding
 from irsnapshot.severity import Severity
 
+
+# Bounds on EncodedCommand decoding, counted in captured characters.
+MAX_ENCODED_VALUE_CHARACTERS = 32_767
+MAX_ENCODED_REPORT_CHARACTERS = 1_000_000
+_ORIGINAL_VALUE_NOTE = "The original value is in the command_line evidence."
 
 _POWERSHELL = frozenset(("powershell", "pwsh"))
 _OFFICE = frozenset(
@@ -89,7 +95,7 @@ def _host_option_evidence(
         value=raw,
         explanation=(
             f"Parsed PowerShell host option {option.name!r} at argv index "
-            f"{option.token_index}; its value remains opaque."
+            f"{option.token_index}; its value is shown as captured."
         ),
     )
 
@@ -99,6 +105,7 @@ def _powershell_option_findings(
     rule: Rule,
     predicate: Callable[[HostOption], bool],
     description: str,
+    extra_evidence: Callable[[ProcessArtifact, HostOption], list[EvidenceItem]] = lambda *_: [],
 ):
     findings = []
     for process in _processes(context):
@@ -114,20 +121,71 @@ def _powershell_option_findings(
                 rule,
                 artifact_ids=[process.artifact_id],
                 pids=[process.pid],
-                evidence=[*_raw_process_evidence(process), _host_option_evidence(process, option)],
+                evidence=[
+                    *_raw_process_evidence(process),
+                    _host_option_evidence(process, option),
+                    *extra_evidence(process, option),
+                ],
                 description=description,
             )
         )
     return findings
 
 
+def _decoded_explanation(text: str | None) -> str:
+    if text is None:
+        return f"Not decoded: the value is not valid encoded text. {_ORIGINAL_VALUE_NOTE}"
+    notes = [
+        "Decoded from the captured command line.",
+        "Not executed by IRSnapshot.",
+        "This does not show that it ran, or that it is all that ran.",
+        "May contain passwords; review before sharing.",
+    ]
+    if "\ufffd" in text:
+        notes.append("Some bytes were not valid text and are shown as U+FFFD.")
+    if any(not (" " <= char <= "~" or char in "\t\r\n\ufffd") for char in text):
+        notes.append("Contains hidden or non-ASCII characters, so it may not read the way it looks. "
+                     "The console and HTML reports show hidden characters as codes such as \\u202e.")
+    return " ".join(notes)
+
+
 def _p001(context: AnalysisContext):
+    report_characters = 0
+
+    def decoded_command(process: ProcessArtifact, option: HostOption) -> list[EvidenceItem]:
+        nonlocal report_characters
+        value = option.value or ""
+        text = None
+        if len(value) > MAX_ENCODED_VALUE_CHARACTERS:
+            explanation = (
+                f"Not decoded: the value is too long (over {MAX_ENCODED_VALUE_CHARACTERS:,} characters). "
+                f"{_ORIGINAL_VALUE_NOTE}"
+            )
+        elif report_characters + len(value) > MAX_ENCODED_REPORT_CHARACTERS:
+            explanation = (
+                f"Not decoded: the report limit of {MAX_ENCODED_REPORT_CHARACTERS:,} "
+                f"encoded characters was reached. {_ORIGINAL_VALUE_NOTE}"
+            )
+        else:
+            report_characters += len(value)
+            text = decode_encoded_command(value)
+            explanation = _decoded_explanation(text)
+        return [
+            EvidenceItem(
+                artifact_id=process.artifact_id,
+                field="decoded_command",
+                value=text,
+                explanation=explanation,
+            )
+        ]
+
     return _powershell_option_findings(
         context,
         P001,
         lambda option: option.name == "encodedcommand" and option.value is not None,
         "A PowerShell host EncodedCommand option obscures casual inspection of the command. "
         "Legitimate automation can also use encoded commands, so review the surrounding workflow.",
+        extra_evidence=decoded_command,
     )
 
 
@@ -194,6 +252,16 @@ def _office_child_findings(
                 field="relationship",
                 value=f"direct child of PID {parent.pid}",
                 explanation="The deterministic tree linked both collected records directly.",
+            ),
+            EvidenceItem(
+                artifact_id=child.artifact_id,
+                field="child.command_line",
+                value=list(child.command_line) if child.command_line is not None else None,
+                explanation=(
+                    "Captured child argv tokens preserved as evidence; no token was executed."
+                    if child.command_line is not None
+                    else "The child command line was not available."
+                ),
             ),
         ]
         findings.append(
@@ -508,16 +576,94 @@ def _p010(context: AnalysisContext):
     return findings
 
 
-P001 = Rule("IRS-P001", "PowerShell encoded command", Severity.MEDIUM, _p001)
-P002 = Rule("IRS-P002", "PowerShell hidden window", Severity.LOW, _p002)
-P003 = Rule("IRS-P003", "Office spawned PowerShell", Severity.HIGH, _p003)
-P004 = Rule("IRS-P004", "Office spawned command shell", Severity.MEDIUM, _p004)
-P005 = Rule("IRS-P005", "Office spawned script host", Severity.HIGH, _p005)
-P006 = Rule("IRS-P006", "Process executable in TEMP", Severity.MEDIUM, _p006)
-P007 = Rule("IRS-P007", "Process executable in AppData", Severity.LOW, _p007)
-P008 = Rule("IRS-P008", "Certutil remote forced retrieval", Severity.MEDIUM, _p008)
-P009 = Rule("IRS-P009", "Rundll32 JavaScript/mshtml form", Severity.HIGH, _p009)
-P010 = Rule("IRS-P010", "Regsvr32 remote scriptlet form", Severity.HIGH, _p010)
+P001 = Rule(
+    "IRS-P001", "PowerShell encoded command", Severity.MEDIUM, _p001,
+    mitre_technique="T1027.010 Command Obfuscation",
+    next_steps=(
+        "Read the decoded command and note any URLs, files or accounts.",
+        "Check the parent process and user.",
+        "Ask the owner whether a management tool or script runs it.",
+    ),
+)
+P002 = Rule(
+    "IRS-P002", "PowerShell hidden window", Severity.LOW, _p002,
+    mitre_technique="T1564.003 Hidden Window",
+    next_steps=(
+        "Read the full command line, and the decoded text under IRS-P001 if present.",
+        "Check what started it.",
+        "Look for a matching scheduled task or logon script.",
+    ),
+)
+P003 = Rule(
+    "IRS-P003", "Office spawned PowerShell", Severity.HIGH, _p003,
+    mitre_technique="T1059.001 PowerShell",
+    next_steps=(
+        "Ask the user which document was open and where it came from.",
+        "Read the PowerShell command line.",
+        "Review its child processes and connections.",
+    ),
+)
+P004 = Rule(
+    "IRS-P004", "Office spawned command shell", Severity.MEDIUM, _p004,
+    mitre_technique="T1059.003 Windows Command Shell",
+    next_steps=(
+        "Ask which document or add-in was in use.",
+        "Read the cmd command line.",
+        "Review what cmd started.",
+    ),
+)
+P005 = Rule(
+    "IRS-P005", "Office spawned script host", Severity.HIGH, _p005,
+    mitre_technique="T1059 Command and Scripting Interpreter",
+    next_steps=(
+        "Ask which document was open.",
+        "Find the script path in the command line.",
+        "Review the script as text without running it.",
+    ),
+)
+P006 = Rule(
+    "IRS-P006", "Process executable in TEMP", Severity.MEDIUM, _p006,
+    next_steps=(
+        "Check whether an install or update was running.",
+        "Check the file's signature and creation time.",
+        "Identify what started it.",
+    ),
+)
+P007 = Rule(
+    "IRS-P007", "Process executable in AppData", Severity.LOW, _p007,
+    next_steps=(
+        "Identify the application and whether the user installed it.",
+        "Check the file's signature.",
+        "Look for a startup entry pointing to it.",
+    ),
+)
+P008 = Rule(
+    "IRS-P008", "Certutil remote forced retrieval", Severity.MEDIUM, _p008,
+    mitre_technique="T1105 Ingress Tool Transfer",
+    next_steps=(
+        "Check the source address against approved sites without opening it.",
+        "Locate the output file and record its hash.",
+        "Identify who ran the command.",
+    ),
+)
+P009 = Rule(
+    "IRS-P009", "Rundll32 JavaScript/mshtml form", Severity.HIGH, _p009,
+    mitre_technique="T1218.011 Rundll32",
+    next_steps=(
+        "Preserve the full command line.",
+        "Check the parent process.",
+        "Review connections and child processes.",
+    ),
+)
+P010 = Rule(
+    "IRS-P010", "Regsvr32 remote scriptlet form", Severity.HIGH, _p010,
+    mitre_technique="T1218.010 Regsvr32",
+    next_steps=(
+        "Record the remote address without opening it.",
+        "Check the parent process and user.",
+        "Search proxy or DNS logs for it.",
+    ),
+)
 
 
 PROCESS_RULES: tuple[Rule, ...] = (

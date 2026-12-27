@@ -8,6 +8,9 @@ from irsnapshot.models import InvestigationReport
 from irsnapshot.reporting.process_tree import render_process_tree, safe_text
 from irsnapshot.severity import Severity
 
+# Keeps one long script from pushing the other findings out of view.
+MAX_DECODED_ROWS = 200
+
 
 def render_console(report: InvestigationReport, console: Console) -> None:
     """Present validated evidence, never interpret evidence as Rich markup/links."""
@@ -15,7 +18,21 @@ def render_console(report: InvestigationReport, console: Console) -> None:
     snapshot, analysis = report.snapshot, report.analysis
 
     def line(value: object = '') -> None:
-        console.print(Text(safe_text(str(value))))
+        console.print(Text(safe_text(str(value), console.encoding)))
+
+    def decoded_block(text: str) -> None:
+        # Every row is marked, wrapped ones too, so the text cannot pass for a report line.
+        line('  Decoded command. Do not paste into PowerShell:')
+        rows: list[Text] = []
+        for row in text.replace('\r\n', '\n').split('\n'):
+            if len(rows) > MAX_DECODED_ROWS:
+                break
+            shown = Text(safe_text(row, console.encoding))
+            rows.extend(shown.wrap(console, max(console.width - 6, 1)) or [shown])
+        for row in rows[:MAX_DECODED_ROWS]:
+            console.print(Text('    | ') + row)
+        if len(rows) > MAX_DECODED_ROWS:
+            line(f'  Decoded command cut after {MAX_DECODED_ROWS} rows. The JSON and HTML reports have all of it.')
 
     line(f'IRSnapshot {snapshot.snapshot_id}')
     line(f'Collected {snapshot.started_at.isoformat()} to {snapshot.finished_at.isoformat()} (UTC)')
@@ -49,8 +66,19 @@ def render_console(report: InvestigationReport, console: Console) -> None:
     for finding in analysis.findings:
         line(f'{finding.rule_id} [{finding.severity.value}] {finding.title} ({finding.finding_id})')
         line(f'  {finding.description}')
+        if finding.mitre_technique:
+            line(f'  MITRE technique: {finding.mitre_technique}')
+        if finding.next_steps:
+            line('  What to check next:')
+            for number, step in enumerate(finding.next_steps, 1):
+                line(f'    {number}. {step}')
         line(f'  Artifacts: {", ".join(map(str, finding.artifact_ids))}; PIDs: {finding.pids}')
         for evidence in finding.evidence:
+            if evidence.field == 'decoded_command':
+                line(f'  {evidence.artifact_id} {evidence.field}: {evidence.explanation}')
+                if isinstance(evidence.value, str):
+                    decoded_block(evidence.value)
+                continue
             line(f'  {evidence.artifact_id} {evidence.field} = {json.dumps(evidence.value, ensure_ascii=False)}; {evidence.explanation}')
         context = contexts.get(finding.finding_id)
         if context:
@@ -62,7 +90,7 @@ def render_console(report: InvestigationReport, console: Console) -> None:
     line('Process ancestry retains uncertain parent statuses; correlations do not inherit severity.')
     represented = {node.process_id for node in analysis.process_tree.nodes}
     processes = [process for process in snapshot.processes if process.artifact_id in represented]
-    console.print(render_process_tree(analysis.process_tree, processes))
+    console.print(render_process_tree(analysis.process_tree, processes, console.encoding))
     for process in sorted(snapshot.processes, key=lambda item: (item.pid, item.artifact_id.int)):
         if process.artifact_id not in represented:
             line(f'  {process.name or "unknown"} (PID {process.pid}): not represented in tree')

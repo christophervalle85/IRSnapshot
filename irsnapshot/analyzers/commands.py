@@ -3,6 +3,7 @@
 PowerShell argv is already tokenized by collection. Raw service/Run strings only
 receive a first-executable interpretation; neither API consults PATH or the host.
 """
+import base64
 from dataclasses import dataclass, field
 import ntpath
 
@@ -53,6 +54,7 @@ _OPTIONS = (
     ('help', 'h', ('?',), False),
 )
 _DASHES = '-\u2013\u2014\u2015'
+_BASE64_WHITESPACE = str.maketrans('', '', ' \t\r\n')
 
 
 def _basename(value: str) -> str:
@@ -66,8 +68,9 @@ def _same_executable(left: str, right: str) -> bool:
 def parse_process_command(process: ProcessArtifact) -> CommandFacts:
     """Extract host options from a supported argv prefix, retaining uncertainty.
 
-    Raw encoded values stay opaque. Command/File payload boundaries terminate
-    scanning. A parse issue is a limitation, never evidence of maliciousness.
+    Option values are returned exactly as captured. Command/File payload
+    boundaries terminate scanning. A parse issue is a limitation, never evidence
+    of maliciousness.
     """
     process = ProcessArtifact.model_validate(process)
     argv = process.command_line
@@ -115,7 +118,9 @@ def _powershell_options(argv: list[str], modern: bool) -> tuple[list[HostOption]
         if any(option.name == name for option in options):
             return options, list(argv[index:]), [f'Duplicate host option at token {index}']
         value = argv[index + 1] if takes_value and index + 1 < len(argv) else None
-        if takes_value and (not value or (value != '-' and value[0] in _DASHES + '/')):
+        # A slash is an ordinary first character in Base64.
+        switches = _DASHES if name == 'encodedcommand' else _DASHES + '/'
+        if takes_value and (not value or (value != '-' and value[0] in switches)):
             return options, list(argv[index:]), [f'Missing or ambiguous value for {name} at token {index}']
         if name == 'windowstyle' and value is not None and value.casefold() not in ('normal', 'hidden', 'minimized', 'maximized'):
             return options, list(argv[index:]), [f'Unrecognized window style at token {index + 1}']
@@ -126,6 +131,20 @@ def _powershell_options(argv: list[str], modern: bool) -> tuple[list[HostOption]
             return options, list(argv[index + 1:]), []
         index += 2 if takes_value else 1
     return options, [], []
+
+
+def decode_encoded_command(value: str) -> str | None:
+    """Decode one EncodedCommand value (Base64 of UTF-16LE text) for display only.
+
+    Returns None when the value is empty or not strict Base64. Bytes that are not
+    valid UTF-16LE, including an odd final byte, become U+FFFD. The text is never
+    executed, parsed as a command, or decoded a second time.
+    """
+    try:
+        data = base64.b64decode(value.translate(_BASE64_WHITESPACE), validate=True)
+    except ValueError:  # Invalid Base64 or non-ASCII characters.
+        return None
+    return data.decode('utf-16-le', errors='replace') or None
 
 
 def parse_command_target(command: str) -> CommandTarget:

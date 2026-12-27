@@ -140,6 +140,7 @@ class WindowsAdapter:
             safe_paths = []
             for path in inputs.paths:
                 try:
+                    path.encode('utf-8')  # The query input is UTF-8; one bad name must not fail the rest.
                     self._safe_local_access(path)
                     safe_paths.append(path)
                 except Exception as error:

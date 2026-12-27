@@ -8,7 +8,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from irsnapshot.models import SystemSnapshot
+from irsnapshot.models import LONE_SURROGATE, SystemSnapshot
 
 logger = logging.getLogger(__name__)
 MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024
@@ -31,6 +31,21 @@ def _reject_nonfinite(value: str) -> None:
     raise SnapshotValidationError("Non-finite JSON numbers are not allowed")
 
 
+def _has_lone_surrogate(data: object) -> bool:
+    pending = [data]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, str):
+            if LONE_SURROGATE.search(value):
+                return True
+        elif isinstance(value, dict):
+            pending.extend(value)
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
+    return False
+
+
 def load_snapshot(path: Path) -> SystemSnapshot:
     """Read UTF-8 JSON; invalid evidence raises SnapshotValidationError, I/O raises OSError."""
     with Path(path).open("rb") as source:
@@ -48,6 +63,8 @@ def load_snapshot(path: Path) -> SystemSnapshot:
         raise SnapshotValidationError("Snapshot must contain a UTF-8 JSON object") from exc
     if not isinstance(data, dict):
         raise SnapshotValidationError("Snapshot must contain a JSON object")
+    if _has_lone_surrogate(data):
+        raise SnapshotValidationError("Snapshot contains text that is not valid Unicode")
     if data.get("schema_version") != "1.0":
         raise SnapshotValidationError("An explicit supported schema_version of '1.0' is required")
     try:

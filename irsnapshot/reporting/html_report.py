@@ -3,11 +3,13 @@ from datetime import UTC, datetime
 from importlib.resources import files
 import json
 from pathlib import Path
+import re
 
 from jinja2 import Environment, StrictUndefined
 
 from irsnapshot.models import CollectionStatus, InvestigationReport
 from irsnapshot.reporting.json_report import MAX_REPORT_BYTES
+from irsnapshot.reporting.process_tree import escape_hidden, safe_text
 from irsnapshot.severity import Severity
 from irsnapshot.storage import _publish_bytes
 
@@ -17,7 +19,13 @@ def _utc(value: datetime | None) -> str:
 
 
 def _json(value: object) -> str:
-    return json.dumps(value, ensure_ascii=False, indent=2)
+    lines = json.dumps(value, ensure_ascii=False, indent=2).split('\n')
+    return '\n'.join(escape_hidden(line, lambda char: json.dumps(char)[1:-1]) for line in lines)
+
+
+def _visible_lines(value: str) -> str:
+    """Keep line breaks and tabs as layout; show other hidden characters as codes."""
+    return re.sub(r'[^\n\t]+', lambda match: safe_text(match[0]), value.replace('\r\n', '\n'))
 
 
 def render_html(report: InvestigationReport) -> str:
@@ -46,7 +54,7 @@ def render_html(report: InvestigationReport) -> str:
                   *[(name, getattr(snapshot, name)) for name in
                     ('processes', 'network', 'users', 'services', 'scheduled_tasks', 'persistence')]]
     environment = Environment(autoescape=True, undefined=StrictUndefined, keep_trailing_newline=True)
-    environment.filters.update(utc=_utc, evidence_json=_json)
+    environment.filters.update(utc=_utc, evidence_json=_json, visible_lines=_visible_lines)
     template = environment.from_string(files('irsnapshot.reporting').joinpath('templates/report.html.j2').read_text(encoding='utf-8'))
     rendered = template.render(
         report=report, snapshot=snapshot, analysis=analysis, findings=findings,

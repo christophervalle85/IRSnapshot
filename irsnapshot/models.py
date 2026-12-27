@@ -4,14 +4,16 @@ from collections import Counter
 from datetime import UTC, datetime
 from enum import StrEnum
 from ipaddress import ip_address
+import re
 from typing import Annotated, Generic, Literal, Self, TypeVar
 from uuid import UUID
 
 from pydantic import (
     AfterValidator, AwareDatetime, BaseModel, BeforeValidator, ConfigDict,
-    Field, StrictBool, StrictFloat, StrictInt, StrictStr, field_validator,
-    model_validator,
+    Field, StrictBool, StrictFloat, StrictInt, StrictStr, WithJsonSchema,
+    field_validator, model_validator,
 )
+from pydantic_core import PydanticCustomError
 
 from irsnapshot.severity import Severity
 
@@ -31,11 +33,21 @@ def _utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
+def _nonempty(value: str) -> str:
+    # Field(min_length=1) would also reject lone surrogates, and with them the whole
+    # record, before collection can replace those characters.
+    if not value:
+        raise PydanticCustomError("string_too_short", "String should have at least 1 character")
+    return value
+
+
 Timestamp = Annotated[AwareDatetime, BeforeValidator(_timestamp_input), AfterValidator(_utc)]
 PID = Annotated[StrictInt, Field(ge=0)]
 Port = Annotated[StrictInt, Field(ge=0, le=65535)]
 NonNegative = Annotated[StrictInt, Field(ge=0)]
-Text = Annotated[StrictStr, Field(min_length=1)]
+Text = Annotated[StrictStr, AfterValidator(_nonempty), WithJsonSchema({"type": "string", "minLength": 1})]
+# Half of a two-part UTF-16 character; text containing one cannot be saved as UTF-8.
+LONE_SURROGATE = re.compile('[\ud800-\udfff]')
 
 
 class Model(BaseModel):
@@ -406,6 +418,7 @@ class Finding(Model):
     pids: list[PID] = Field(default_factory=list)
     evidence: list[EvidenceItem] = Field(min_length=1)
     mitre_technique: StrictStr | None = None
+    next_steps: list[Text] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def evidence_references(self) -> Self:
@@ -496,7 +509,7 @@ class AnalysisIssue(Model):
 
 
 class AnalysisResult(Model):
-    schema_version: Literal["1.0"] = "1.0"
+    schema_version: Literal["1.0", "1.1"] = "1.1"
     snapshot_id: UUID
     ruleset_version: Text
     complete: StrictBool

@@ -1,7 +1,8 @@
-"""Command-line interface for the current IRSnapshot milestone."""
+"""Command-line interface for IRSnapshot."""
 
 import os
 from pathlib import Path
+import sys
 from typing import Annotated
 
 import typer
@@ -22,11 +23,15 @@ from irsnapshot import __version__
 
 app = typer.Typer(
     name="irsnapshot",
-    help="IRSnapshot Milestone 5: local Windows investigation and offline reports.",
+    help="Collect a Windows triage snapshot and turn it into findings linked to the captured evidence.",
     add_completion=False,
     invoke_without_command=True,
     no_args_is_help=False,
 )
+
+
+def _stdout_text(value: str) -> str:
+    return safe_text(value, getattr(sys.stdout, 'encoding', None) or 'utf-8')
 
 
 def _show_version(value: bool) -> None:
@@ -48,7 +53,7 @@ def main(
         ),
     ] = False,
 ) -> None:
-    """Show the milestone's available command-line options."""
+    """Show the available commands and options."""
     if context.invoked_subcommand is None and not version:
         typer.echo(context.get_help())
 
@@ -88,10 +93,10 @@ def collect(
         else:
             typer.echo(f'Collection failed ({type(exc).__name__}). Check the platform and output path.', err=True)
         raise typer.Exit(1)
-    typer.echo(f'Collection {snapshot.snapshot_id} saved to {safe_text(str(output))}')
+    typer.echo(f'Collection {snapshot.snapshot_id} saved to {_stdout_text(str(output))}')
     system_info = snapshot.system
-    username = safe_text(system_info.collector_username) if system_info and system_info.collector_username else 'unavailable'
-    sid = safe_text(system_info.collector_sid) if system_info and system_info.collector_sid else 'unavailable'
+    username = _stdout_text(system_info.collector_username) if system_info and system_info.collector_username else 'unavailable'
+    sid = _stdout_text(system_info.collector_sid) if system_info and system_info.collector_sid else 'unavailable'
     elevated = ('unavailable' if system_info is None or system_info.elevated is None
                 else 'yes' if system_info.elevated else 'no')
     typer.echo(f'Collector identity: {username}; SID: {sid}; elevated: {elevated}')
@@ -145,7 +150,7 @@ def _report_partial(report: InvestigationReport) -> bool:
 
 def _report_summary(report: InvestigationReport, output: Path) -> None:
     partial = _report_partial(report)
-    typer.echo(f'Investigation {report.snapshot.snapshot_id}; output: {safe_text(str(output))}')
+    typer.echo(f'Investigation {report.snapshot.snapshot_id}; output: {_stdout_text(str(output))}')
     typer.echo('Outcome: ' + ('partial investigation' if partial else 'complete investigation')
                + f'; {len(report.analysis.findings)} findings; analysis '
                + ('complete' if report.analysis.complete else 'incomplete'))

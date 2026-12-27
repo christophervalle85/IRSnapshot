@@ -10,9 +10,9 @@ from irsnapshot import __version__
 from irsnapshot.collectors import (network, persistence, processes,
                                    scheduled_tasks, services, system, users)
 from irsnapshot.collectors.base import CollectionContext, SystemInventory
-from irsnapshot.models import (CollectionIssue, CollectionStatus,
+from irsnapshot.models import (LONE_SURROGATE, CollectionIssue, CollectionStatus,
                                CollectorName, CollectorResult, CollectorRun,
-                               NetworkConnection, PersistenceArtifact,
+                               Model, NetworkConnection, PersistenceArtifact,
                                ProcessArtifact, ScheduledTaskArtifact,
                                ServiceArtifact, SystemSnapshot,
                                UserArtifact)
@@ -32,6 +32,35 @@ _SYSTEM_FIELDS = (
     "hostname", "windows_version", "architecture", "current_time", "boot_time",
     "collector_username", "collector_sid", "elevated",
 )
+
+
+def _replace_surrogates(value: object) -> object:
+    """Copy a collected value, replacing lone surrogates in its text with U+FFFD."""
+    if isinstance(value, str):
+        return LONE_SURROGATE.sub('\ufffd', value) if LONE_SURROGATE.search(value) else value
+    if isinstance(value, list):
+        return [_replace_surrogates(item) for item in value]
+    if isinstance(value, Model):
+        return value.model_copy(update={
+            field: _replace_surrogates(getattr(value, field)) for field in type(value).model_fields})
+    return value
+
+
+def _storable_result(name: CollectorName, raw: object) -> object:
+    """Make a source's text safe to save, recording an issue if any had to change."""
+    if not isinstance(raw, CollectorResult):
+        return raw
+    result = _replace_surrogates(raw)
+    if result == raw:
+        return raw
+    result.run.issues.append(CollectionIssue(
+        collector=name, category="invalid_data",
+        message="Some captured text was not valid Unicode; the invalid characters were replaced.",
+        observed_at=result.run.finished_at,
+    ))
+    if result.run.status == CollectionStatus.OK:
+        result.run.status = CollectionStatus.PARTIAL
+    return result
 
 
 def _validated_result(name: CollectorName, raw: object, snapshot_started: datetime,
@@ -140,7 +169,7 @@ def collect_snapshot(context: CollectionContext | None = None) -> SystemSnapshot
             context.id_factory = original_id_factory
             context.windows = original_windows
             source_finished = context.clock()
-            result = _validated_result(name, raw, started_at, source_finished, known_ids)
+            result = _validated_result(name, _storable_result(name, raw), started_at, source_finished, known_ids)
             if name == CollectorName.PERSISTENCE:
                 _validate_persistence_sources(result, results)
             if name == CollectorName.PERSISTENCE and result.run.status in (
@@ -159,8 +188,10 @@ def collect_snapshot(context: CollectionContext | None = None) -> SystemSnapshot
             known_ids.update(item.system.artifact_id if name == CollectorName.SYSTEM
                              else item.artifact_id for item in result.items)
             if name == CollectorName.SYSTEM and result.items:
-                context.path_context = result.items[0].path_context.model_copy(deep=True)
-                context.collector_sid = result.items[0].system.collector_sid
+                # Later collectors open these paths, so they need the original text.
+                captured = CollectorResult[SystemInventory].model_validate(raw).items[0]
+                context.path_context = captured.path_context.model_copy(deep=True)
+                context.collector_sid = captured.system.collector_sid
             else:
                 context.path_context = original_paths
                 context.collector_sid = original_sid
@@ -191,7 +222,7 @@ def collect_snapshot(context: CollectionContext | None = None) -> SystemSnapshot
         services=results[CollectorName.SERVICES].items,
         scheduled_tasks=results[CollectorName.SCHEDULED_TASKS].items,
         persistence=results[CollectorName.PERSISTENCE].items,
-        path_context=context.path_context.model_copy(deep=True),
+        path_context=_replace_surrogates(context.path_context.model_copy(deep=True)),
         collector_runs=[results[name].run for name in CollectorName],
     )
     return SystemSnapshot.model_validate(snapshot)

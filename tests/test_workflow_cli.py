@@ -1,5 +1,10 @@
 """Offline report and full workflow command contracts at collection boundaries."""
+from base64 import b64encode
+import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 import pytest
 from rich.text import Text
 from typer.testing import CliRunner
@@ -187,3 +192,34 @@ def test_run_cleanup_failure_reports_preserved_snapshot_without_raw_exception(tm
     other = 'report.html' if denied == 'analysis.json' else 'analysis.json'
     assert not (output / other).exists()
     assert (output / 'notes.txt').read_text() == 'prior evidence'
+
+
+@pytest.mark.parametrize('encoding', ['cp1252', 'ascii'])
+@pytest.mark.parametrize('command', ['analyze', 'report'])
+def test_offline_commands_succeed_when_stdout_lacks_characters(tmp_path, snapshot_data, command, encoding):
+    text = 'Write-Output "实验 😀"'
+    snapshot_data['system']['hostname'] = '实验-LAB'
+    snapshot_data['processes'][0].update(name='实验.exe', executable='C:\\Example\\powershell.exe', command_line=[
+        'powershell.exe', '-EncodedCommand', b64encode(text.encode('utf-16-le')).decode()])
+    source, output = tmp_path / 'input.json', tmp_path / '实验.out'
+    source.write_text(json.dumps(snapshot_data), encoding='utf-8')
+    result = subprocess.run(
+        [sys.executable, '-m', 'irsnapshot', command, str(source), '--output', str(output)],
+        cwd=ROOT, capture_output=True, check=False,
+        env={**os.environ, 'PYTHONUTF8': '0', 'PYTHONIOENCODING': encoding, 'NO_COLOR': '1', 'COLUMNS': '200'})
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == b'' and output.exists()
+    shown = result.stdout.decode(encoding)
+    assert ('\\u5b9e\\u9a8c-LAB' if command == 'analyze' else '\\u5b9e\\u9a8c.out') in shown
+
+
+def test_collect_confirms_saved_snapshot_when_stdout_lacks_characters(tmp_path, monkeypatch):
+    import irsnapshot.cli as cli
+    snapshot = load_snapshot(ROOT / 'samples/benign.snapshot.json')
+    snapshot.system.collector_username = 'LAB\\实验'
+    monkeypatch.setattr(cli, 'collect_snapshot', lambda: snapshot)
+    output = tmp_path / '实验.json'
+    result = CliRunner(charset='cp1252').invoke(app, ['collect', '--output', str(output)])
+    assert result.exit_code == 0, result.exception
+    assert '\\u5b9e\\u9a8c.json' in result.output and 'LAB\\\\u5b9e\\u9a8c' in result.output
+    assert output.exists()

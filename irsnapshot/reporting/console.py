@@ -9,7 +9,7 @@ from irsnapshot.models import FileArtifact, InvestigationReport
 from irsnapshot.reporting.coverage import (FILES_NOTE, LIST_NOTE, REASON_TEXT, SHOWN_REFERENCES, SHOWN_SOURCES,
                                            coverage_text, launcher_note, malware_list_text, reason_counts, size_text,
                                            source_label, unchecked_text)
-from irsnapshot.reporting.process_tree import MarkedText, render_process_tree, safe_text
+from irsnapshot.reporting.process_tree import MarkedText, render_process_tree, safe_text, split_rows
 from irsnapshot.severity import Severity
 
 # Keeps one long script from pushing the other findings out of view.
@@ -27,14 +27,13 @@ def render_console(report: InvestigationReport, console: Console) -> None:
     def decoded_block(text: str) -> None:
         # Every row is marked, wrapped ones too, so the text cannot pass for a report line.
         line('  Decoded command. Do not paste into PowerShell:')
-        rows: list[Text] = []
+        rows: list[str] = []
         for row in text.replace('\r\n', '\n').split('\n'):
             if len(rows) > MAX_DECODED_ROWS:
                 break
-            shown = Text(safe_text(row, console.encoding))
-            rows.extend(shown.wrap(console, max(console.width - 6, 1)) or [shown])
+            rows.extend(split_rows(safe_text(row, console.encoding), max(console.width - 6, 1)))
         for row in rows[:MAX_DECODED_ROWS]:
-            console.print(Text('    | ') + row)
+            console.print(Text(f'    | {row}'))
         if len(rows) > MAX_DECODED_ROWS:
             line(f'  Decoded command cut after {MAX_DECODED_ROWS} rows. The JSON and HTML reports have all of it.')
 

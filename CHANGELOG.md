@@ -15,6 +15,7 @@
 - Show control and invisible characters as codes everywhere in the HTML report, as the console and JSON evidence blocks already do.
 - Fix process names missing from deep console trees. The indent stops at 10 levels, or fewer in a narrow window, and deeper processes show their level and parent PID.
 - Speed up analysis of snapshots with thousands of findings.
+- Break console rows with characters outside ASCII earlier, because consoles do not agree on their width.
 
 ## 1.1.0 — 2026-12-26
 

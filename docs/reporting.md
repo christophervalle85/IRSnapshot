@@ -75,6 +75,8 @@ For IRS-P001, the HTML report shows [decoded PowerShell](rules.md#decoded-encode
 
 Console output includes collection coverage, analysis status, prioritized findings, original evidence, process context, network associations, files and the UTC timeline. Files without a path appear there as counts only. Characters the terminal's encoding lacks are escaped. A row marked with `>` continues the line above it. The process tree stops indenting after 10 levels, or fewer in a narrow window, and shows deeper processes as `[level 12; parent PID 340]` before the name. Finding IDs and ordering are reproducible for the same snapshot and ruleset. A rule that fails produces an issue and an incomplete analysis while the other rules continue.
 
+In captured text, characters outside ASCII are counted as two columns. Rows with many of them end earlier, so they also fit in consoles that draw them wide.
+
 An empty or zero-finding section is not proof of a clean endpoint. Check coverage first: a failed source is different from a successful query that returned no records. A PID match does not establish historical process ownership; scheduled trigger boundaries do not establish actual execution.
 
 Existing output is refused unless `--overwrite` is supplied. The input snapshot and the known-malware list cannot be the output, including through an existing symlink or hard-link alias. The output's parent directory must already exist. Publication uses a temporary sibling file, flush/sync, and atomic publication. New-file publication requires hard-link support. HTML and JSON reports each have a 128 MiB output limit.

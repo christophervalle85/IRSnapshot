@@ -14,11 +14,12 @@ def report_for(data):
     from irsnapshot.analyzers.network import correlate_network
     from irsnapshot.analyzers.process_tree import build_process_tree
     from irsnapshot.correlation.timeline import build_timeline
-    from irsnapshot.models import AnalysisResult
+    from irsnapshot.models import AnalysisResult, MalwareListCheck
     snapshot = SystemSnapshot.model_validate(data)
     analysis = AnalysisResult(snapshot_id=snapshot.snapshot_id, ruleset_version='1.0.0', complete=True,
         process_tree=build_process_tree(snapshot.processes), network_links=correlate_network(snapshot),
-        timeline=build_timeline(snapshot), file_check=summarize_files(snapshot))
+        timeline=build_timeline(snapshot), file_check=summarize_files(snapshot),
+        malware_list=MalwareListCheck(state='not_supplied'))
     return InvestigationReport(snapshot=snapshot, analysis=analysis)
 
 

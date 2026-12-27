@@ -1,7 +1,7 @@
 """Shared contracts for pure, deterministic offline rules."""
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID, uuid5
 
 from irsnapshot.models import (
@@ -21,6 +21,8 @@ class AnalysisContext:
     snapshot: SystemSnapshot
     tree: ProcessTree
     network_links: list[NetworkProcessLink]
+    # SHA-256 values of this snapshot that are on the supplied known-malware list.
+    listed_hashes: frozenset[str] = field(default_factory=frozenset)
 
 
 @dataclass(frozen=True)

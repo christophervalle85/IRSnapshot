@@ -7,31 +7,39 @@ import time
 import traceback
 
 from irsnapshot.analyzers.engine import analyze_snapshot
-from irsnapshot.models import InvestigationReport
+from irsnapshot.malware_list import MalwareList
+from irsnapshot.models import AnalysisResult, InvestigationReport
 from irsnapshot.pipeline import collect_snapshot
+from irsnapshot.reporting.coverage import malware_list_text
 from irsnapshot.reporting.html_report import write_html_report
 from irsnapshot.reporting.json_report import write_json_report
 from irsnapshot.reporting.process_tree import safe_text
 from irsnapshot.storage import _publish_bytes, write_snapshot
 
 logger = logging.getLogger(__name__)
-_RESERVED = ('snapshot.json', 'analysis.json', 'report.html', 'irsnapshot.log')
+RESERVED_NAMES = ('snapshot.json', 'analysis.json', 'report.html', 'irsnapshot.log')
 
 
 class InvestigationError(RuntimeError):
     """A failed stage; metadata is safe for a concise console explanation."""
-    def __init__(self, stage: str, snapshot_path: Path | None):
+    def __init__(self, stage: str, snapshot_path: Path | None, analysis: AnalysisResult | None = None,
+                 analysis_path: Path | None = None):
         super().__init__(f'Investigation failed during {stage}.')
         self.stage = stage
         self.snapshot_path = snapshot_path
+        self.analysis = analysis
+        self.analysis_path = analysis_path
 
 
 class InvestigationInterrupted(KeyboardInterrupt):
     """Interrupted workflow retaining the path of newly published evidence."""
-    def __init__(self, stage: str, snapshot_path: Path | None):
+    def __init__(self, stage: str, snapshot_path: Path | None, analysis: AnalysisResult | None = None,
+                 analysis_path: Path | None = None):
         super().__init__(f'Investigation interrupted during {stage}.')
         self.stage = stage
         self.snapshot_path = snapshot_path
+        self.analysis = analysis
+        self.analysis_path = analysis_path
 
 
 def _prepare_output(output: Path, overwrite: bool) -> None:
@@ -44,7 +52,7 @@ def _prepare_output(output: Path, overwrite: bool) -> None:
             raise FileExistsError('Investigation output must be new or empty; use --overwrite.')
     else:
         output.mkdir(parents=True)
-    for name in _RESERVED:
+    for name in RESERVED_NAMES:
         path = output / name
         if path.is_symlink() or (path.exists() and not path.is_file()):
             raise ValueError('Reserved investigation artifacts must be regular files, not directories or symlinks.')
@@ -115,7 +123,8 @@ def _scoped_logging(stream):
 
 
 def run_investigation(output: Path, *, overwrite: bool = False, check_files: bool = True,
-                      on_files_stopped: Callable[[], None] | None = None) -> InvestigationReport:
+                      on_files_stopped: Callable[[], None] | None = None,
+                      malware_list: MalwareList | None = None) -> InvestigationReport:
     """Collect, save original evidence, analyze and publish standalone reports.
 
     Existing evidence survives until a replacement snapshot is saved. After that
@@ -125,7 +134,7 @@ def run_investigation(output: Path, *, overwrite: bool = False, check_files: boo
     output = Path(output)
     _prepare_output(output, overwrite)
     stream = _open_log(output / 'irsnapshot.log', overwrite)
-    snapshot_path = None
+    snapshot_path = analysis = analysis_path = None
     stage = 'collection'
     try:
         with _scoped_logging(stream) as diagnostics:
@@ -157,12 +166,15 @@ def run_investigation(output: Path, *, overwrite: bool = False, check_files: boo
                 stage = 'analysis'
                 logger.info('Analysis started')
                 diagnostics.check()
-                report = InvestigationReport(snapshot=snapshot, analysis=analyze_snapshot(snapshot))
+                analysis = analyze_snapshot(snapshot, malware_list=malware_list)
+                logger.info(malware_list_text(analysis))
+                report = InvestigationReport(snapshot=snapshot, analysis=analysis)
                 diagnostics.check()
                 stage = 'JSON publication'
                 logger.info('JSON report publication started')
                 diagnostics.check()
                 write_json_report(report, output / 'analysis.json', overwrite=overwrite)
+                analysis_path = output / 'analysis.json'
                 diagnostics.check()
                 stage = 'HTML publication'
                 logger.info('HTML report publication started')
@@ -182,6 +194,6 @@ def run_investigation(output: Path, *, overwrite: bool = False, check_files: boo
                     pass
                 raise
     except KeyboardInterrupt as exc:
-        raise InvestigationInterrupted(stage, snapshot_path) from exc
+        raise InvestigationInterrupted(stage, snapshot_path, analysis, analysis_path) from exc
     except Exception as exc:
-        raise InvestigationError(stage, snapshot_path) from exc
+        raise InvestigationError(stage, snapshot_path, analysis, analysis_path) from exc

@@ -26,11 +26,11 @@ def finding(context, *, rule_id='X001', field='name', value='test'):
 def test_all_defaults_and_benign_result(snapshot_data):
     analyze, _ = api()
     from irsnapshot.rules import DEFAULT_RULES
-    assert [r.rule_id for r in DEFAULT_RULES] == [f'IRS-P{i:03}' for i in range(1, 11)] + ['IRS-R001', 'IRS-R002', 'IRS-R003']
+    assert [r.rule_id for r in DEFAULT_RULES] == [f'IRS-P{i:03}' for i in range(1, 11)] + ['IRS-R001', 'IRS-R002', 'IRS-R003', 'IRS-F001']
     snapshot = SystemSnapshot.model_validate(snapshot_data)
     before = snapshot.model_dump_json()
     result = analyze(snapshot)
-    assert result.complete and result.findings == [] and result.ruleset_version == '1.1.0'
+    assert result.complete and result.findings == [] and result.ruleset_version == '1.2.0'
     assert result.schema_version == '1.2'
     assert len(result.process_tree.nodes) == len(snapshot.processes)
     assert len(result.network_links) == len(snapshot.network)

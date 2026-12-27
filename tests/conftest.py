@@ -29,6 +29,16 @@ def process_factory():
 
 
 @pytest.fixture
+def other_list(tmp_path):
+    """A known-malware list with one made-up value that matches no file in the tests."""
+    from irsnapshot.malware_list import load_malware_list
+
+    path = tmp_path / "other-list.txt"
+    path.write_text("0123456789abcdef" * 4 + "\n")
+    return load_malware_list(path)
+
+
+@pytest.fixture
 def usual_ctrl_c():
     """Python's own Ctrl+C handling, even when the tests were started with it ignored."""
     before = signal.signal(signal.SIGINT, signal.default_int_handler)

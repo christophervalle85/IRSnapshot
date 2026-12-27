@@ -16,8 +16,8 @@ from irsnapshot.storage import load_snapshot
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def report_for(snapshot):
-    return InvestigationReport(snapshot=snapshot, analysis=analyze_snapshot(snapshot))
+def report_for(snapshot, malware_list=None):
+    return InvestigationReport(snapshot=snapshot, analysis=analyze_snapshot(snapshot, malware_list=malware_list))
 
 
 class Document(HTMLParser):
@@ -312,9 +312,9 @@ def unread_file(sources, reason, **fields):
     return {'source_artifact_ids': sources, 'state': 'not_read', 'reason': reason, **fields}
 
 
-def render(data):
+def render(data, malware_list=None):
     from irsnapshot.reporting.html_report import render_html
-    rendered = render_html(report_for(SystemSnapshot.model_validate(data)))
+    rendered = render_html(report_for(SystemSnapshot.model_validate(data), malware_list))
     document = Document(rendered)
     assert all(link.startswith('#') and link[1:] in document.ids for link in document.links)
     assert len(document.ids) == len(set(document.ids))
@@ -329,7 +329,7 @@ def text_of(html):
     return ''.join(Document(html).text)
 
 
-def test_badge_names_each_outcome_and_only_complete_is_green(snapshot_data):
+def test_badge_names_each_outcome_and_only_complete_is_green(snapshot_data, other_list):
     from copy import deepcopy
     everything = [item['artifact_id'] for name in ('processes', 'persistence') for item in snapshot_data[name]]
     cases = [
@@ -340,7 +340,7 @@ def test_badge_names_each_outcome_and_only_complete_is_green(snapshot_data):
          '<span class="status partial">Partial investigation</span>'),
     ]
     for files, status, badge in cases:
-        rendered = render(add_files(deepcopy(snapshot_data), files, status, ['x'] if status != 'ok' else []))
+        rendered = render(add_files(deepcopy(snapshot_data), files, status, ['x'] if status != 'ok' else []), other_list)
         summary = section(rendered, 'summary')
         assert badge in summary and summary.count('class="status ') == 1
         assert summary.index(badge) < summary.index('Files: 1 read,') < summary.index('class="counts"')

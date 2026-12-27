@@ -3,7 +3,7 @@ from collections.abc import Mapping
 import ntpath
 from typing import Literal
 
-from irsnapshot.models import (CollectionStatus, FileCheckSummary, FileReason, InvestigationReport,
+from irsnapshot.models import (AnalysisResult, CollectionStatus, FileCheckSummary, FileReason, InvestigationReport,
                                PersistenceArtifact, ProcessArtifact)
 
 FILE_CHECK_WARNING = (
@@ -13,6 +13,11 @@ LAUNCHER_NOTE = 'Only the launcher was checked. What it runs was not.'
 FILES_NOTE = (
     'Each entry is the file found at this path during collection. It may not be the file that the '
     'program started from. A SHA-256 identifies a file. It does not say if the file is good or bad.')
+
+LIST_NOTE = 'IRSnapshot cannot tell how old or complete this list is.'
+
+# More references than this are cut in a finding, so its text stays in view. JSON has all of them.
+SHOWN_REFERENCES = 20
 
 # More sources than this are cut (console) or folded (HTML), so one common file stays readable.
 SHOWN_SOURCES = 5
@@ -102,6 +107,32 @@ def coverage_text(summary: FileCheckSummary | None) -> str:
     return text
 
 
+def _counted(number: int, one: str, several: str) -> str:
+    return f'{number:,} {one if number == 1 else several}'
+
+
+def malware_list_text(analysis: AnalysisResult) -> str:
+    """Describe the comparison with the known-malware list in one line."""
+    check = analysis.malware_list
+    if check is None:
+        return 'Known-malware list: this analysis was made before the check existed.'
+    if check.state == 'not_supplied':
+        return 'Known-malware list: not checked, no list was given.'
+    if check.state == 'not_compared':
+        return 'Known-malware list: not compared, this snapshot has no SHA-256 of any file.'
+    text = (f'Known-malware list: {_counted(check.files_compared, "file", "files")} compared with '
+            f'{_counted(check.rows_accepted, "listed hash", "listed hashes")}, ')
+    if check.files_matched:
+        text += _counted(check.files_matched, 'file matches.', 'files match.')
+        if analysis.missing_malware_finding:
+            text += ' The finding could not be created.'
+    else:
+        text += 'no match. No match does not mean a file is safe.'
+    if check.rows_rejected:
+        text += f' {_counted(check.rows_rejected, "line", "lines")} of the list could not be used.'
+    return text
+
+
 def not_reached_text(summary: FileCheckSummary) -> str:
     missed = summary.sources_not_reached
     return f'{missed} ' + ('process or startup entry' if missed == 1 else 'processes or startup entries')
@@ -121,6 +152,9 @@ def report_outcome(report: InvestigationReport) -> Literal['partial', 'limited',
     files = report.analysis.file_check
     if (files is None or files.state != 'checked' or not files.read or files.not_read
             or files.sources_not_reached):
+        return 'limited'
+    listed = report.analysis.malware_list
+    if listed is None or listed.state != 'checked' or listed.rows_rejected:
         return 'limited'
     return 'complete'
 

@@ -209,6 +209,18 @@ def test_live_cli_investigation_preserves_evidence_and_reports_coverage(tmp_path
         assert output.read_bytes() == before
     assert source.read_bytes() == original
 
+    # A harmless file from this PC stands in for malware: only its hash goes on the list.
+    chosen = next(item.sha256 for item in snapshot.files if item.sha256 is not None)
+    same = sum(item.sha256 == chosen for item in snapshot.files)
+    for name, value, expected in (('listed.txt', chosen, same), ('other.txt', '0123456789abcdef' * 4, 0)):
+        (tmp_path / name).write_text(value + '\n', encoding='utf-16')
+        compared = tmp_path / f'{name}.json'
+        assert invoke('analyze', source, '--output', compared, '--hash-list', tmp_path / name) == expected_exit
+        result = InvestigationReport.model_validate_json(compared.read_bytes()).analysis
+        assert (result.malware_list.list_name, result.malware_list.files_matched) == (name, expected)
+        assert sum(finding.rule_id == 'IRS-F001' for finding in result.findings) == (1 if expected else 0)
+    assert invoke('analyze', source, '--hash-list', 'NUL') in {1, 2}
+
     investigation = tmp_path / 'investigation'
     run_exit = invoke('run', '--output', investigation)
     assert run_exit in {0, 3}

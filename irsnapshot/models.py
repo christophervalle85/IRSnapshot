@@ -45,6 +45,7 @@ Timestamp = Annotated[AwareDatetime, BeforeValidator(_timestamp_input), AfterVal
 PID = Annotated[StrictInt, Field(ge=0)]
 Port = Annotated[StrictInt, Field(ge=0, le=65535)]
 NonNegative = Annotated[StrictInt, Field(ge=0)]
+SHA256 = Annotated[StrictStr, Field(pattern=r"^[0-9a-f]{64}$")]
 Text = Annotated[StrictStr, AfterValidator(_nonempty), WithJsonSchema({"type": "string", "minLength": 1})]
 # Half of a two-part UTF-16 character; text containing one cannot be saved as UTF-8.
 LONE_SURROGATE = re.compile('[\ud800-\udfff]')
@@ -268,7 +269,7 @@ class FileArtifact(Artifact):
     state: Literal["read", "not_read"]
     reason: FileReason | None = None
     size: NonNegative | None = None
-    sha256: Annotated[StrictStr, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
+    sha256: SHA256 | None = None
 
     @model_validator(mode="after")
     def honest_reading(self) -> Self:
@@ -491,7 +492,8 @@ class Finding(Model):
     def evidence_references(self) -> Self:
         if len(set(self.artifact_ids)) != len(self.artifact_ids):
             raise ValueError("finding artifact references must be unique")
-        if any(e.artifact_id not in self.artifact_ids for e in self.evidence):
+        referenced = set(self.artifact_ids)
+        if any(e.artifact_id not in referenced for e in self.evidence):
             raise ValueError("evidence must reference a finding artifact")
         return self
 
@@ -592,6 +594,33 @@ class FileCheckSummary(Model):
         return self
 
 
+MALWARE_LIST_RULE = "IRS-F001"
+
+
+class MalwareListCheck(Model):
+    """How the files were compared with the supplied list. not_compared means there were no hashes."""
+    state: Literal["not_supplied", "not_compared", "checked"]
+    list_name: Text | None = None
+    list_sha256: SHA256 | None = None
+    rows_accepted: NonNegative = 0
+    rows_rejected: NonNegative = 0
+    files_compared: NonNegative = 0
+    files_matched: NonNegative = 0
+
+    @model_validator(mode="after")
+    def consistent_state(self) -> Self:
+        supplied = self.state != "not_supplied"
+        if (self.list_name is not None, self.list_sha256 is not None, self.rows_accepted > 0) != (supplied,) * 3:
+            raise ValueError("a supplied list has a name, a SHA-256 and usable rows, and no list has none")
+        if not supplied and self.rows_rejected:
+            raise ValueError("only a supplied list has rejected rows")
+        if (self.state == "checked") != (self.files_compared > 0):
+            raise ValueError("a completed comparison covers at least one file")
+        if self.files_matched > self.files_compared:
+            raise ValueError("only compared files can match")
+        return self
+
+
 class AnalysisResult(Model):
     schema_version: Literal["1.0", "1.1", "1.2"] = "1.2"
     snapshot_id: UUID
@@ -604,11 +633,19 @@ class AnalysisResult(Model):
     timeline: list[TimelineEvent] = Field(default_factory=list)
     issues: list[AnalysisIssue] = Field(default_factory=list)
     file_check: FileCheckSummary | None = Field(default=None, exclude_if=lambda value: value is None)
+    malware_list: MalwareListCheck | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @property
+    def missing_malware_finding(self) -> bool:
+        """The comparison ran, but the rule that reports matches failed."""
+        return any(issue.rule_id == MALWARE_LIST_RULE for issue in self.issues)
 
     @model_validator(mode="after")
     def honest_analysis(self) -> Self:
         if (self.schema_version == "1.2") != (self.file_check is not None):
             raise ValueError("schema 1.2 requires a file check summary and earlier schemas have none")
+        if (self.schema_version == "1.2") != (self.malware_list is not None):
+            raise ValueError("schema 1.2 requires a known-malware list result and earlier schemas have none")
         if self.complete == bool(self.issues):
             raise ValueError("complete analysis must have no issues; incomplete analysis requires an issue")
         finding_ids = {finding.finding_id for finding in self.findings}
@@ -628,6 +665,7 @@ class InvestigationReport(Model):
         if self.analysis.snapshot_id != self.snapshot.snapshot_id:
             raise ValueError("analysis must belong to the supplied snapshot")
         _validate_file_check(self.analysis.file_check, self.snapshot)
+        _validate_malware_list(self.analysis, self.snapshot)
         artifact_ids = {a.artifact_id for a in self.snapshot.artifacts()}
         process_ids = {p.artifact_id for p in self.snapshot.processes}
         connection_ids = {c.artifact_id for c in self.snapshot.network}
@@ -674,3 +712,24 @@ def _validate_file_check(summary: FileCheckSummary | None, snapshot: SystemSnaps
             raise ValueError("a snapshot with file evidence requires a file check summary")
     elif summary != summarize_files(snapshot):
         raise ValueError("file check summary must match the snapshot")
+
+
+def _validate_malware_list(analysis: AnalysisResult, snapshot: SystemSnapshot) -> None:
+    check = analysis.malware_list
+    read = sum(item.state == "read" for item in snapshot.files or [])
+    if check is not None and check.state != "not_supplied" and check.files_compared != read:
+        raise ValueError("every file that was read must be compared with the list")
+    files = {item.artifact_id: item.sha256 for item in snapshot.files or []}
+    findings = [finding for finding in analysis.findings if finding.rule_id == MALWARE_LIST_RULE]
+    if findings and analysis.missing_malware_finding:
+        raise ValueError("a rule that failed has no findings")
+    matched = set()
+    for finding in findings:
+        found = {ident for ident in finding.artifact_ids if ident in files}
+        hashes = {files[ident] for ident in found}
+        shown = [item.value for item in finding.evidence if item.field == "sha256"]
+        if len(hashes) != 1 or None in hashes or not shown or any([value] != [*hashes] for value in shown):
+            raise ValueError("a known-malware finding is about files with one SHA-256, shown in its evidence")
+        matched |= found
+    if len(matched) != (check.files_matched if check else 0) and not analysis.missing_malware_finding:
+        raise ValueError("files that match the list must be the ones in its findings")

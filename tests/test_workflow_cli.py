@@ -64,7 +64,7 @@ def test_report_guard_rechecks_identity_at_publication(tmp_path, monkeypatch):
     source.write_bytes((ROOT / 'samples/benign.snapshot.json').read_bytes())
     before = source.read_bytes()
     output = tmp_path / 'report.html'
-    def analyze(snapshot):
+    def analyze(snapshot, **options):
         output.hardlink_to(source)
         return analyze_snapshot(snapshot)
     monkeypatch.setattr(cli, 'analyze_snapshot', analyze)
@@ -151,7 +151,7 @@ def test_run_incomplete_analysis_publishes_partial_report(tmp_path, monkeypatch)
     from irsnapshot.analyzers.engine import analyze_snapshot
     from irsnapshot.models import AnalysisIssue
     monkeypatch.setattr(investigation, 'collect_snapshot', lambda **options: load_snapshot(ROOT / 'samples/benign.snapshot.json'))
-    def incomplete(snapshot):
+    def incomplete(snapshot, **options):
         analysis = analyze_snapshot(snapshot)
         analysis.complete = False
         analysis.issues = [AnalysisIssue(component='rule', message='Synthetic rule unavailable')]

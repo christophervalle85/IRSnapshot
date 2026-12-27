@@ -5,9 +5,10 @@ import json
 from rich.console import Console
 from rich.text import Text
 
-from irsnapshot.models import InvestigationReport
-from irsnapshot.reporting.coverage import (FILES_NOTE, REASON_TEXT, SHOWN_SOURCES, coverage_text, launcher_note,
-                                           reason_counts, size_text, source_label, unchecked_text)
+from irsnapshot.models import FileArtifact, InvestigationReport
+from irsnapshot.reporting.coverage import (FILES_NOTE, LIST_NOTE, REASON_TEXT, SHOWN_REFERENCES, SHOWN_SOURCES,
+                                           coverage_text, launcher_note, malware_list_text, reason_counts, size_text,
+                                           source_label, unchecked_text)
 from irsnapshot.reporting.process_tree import MarkedText, render_process_tree, safe_text
 from irsnapshot.severity import Severity
 
@@ -47,6 +48,7 @@ def render_console(report: InvestigationReport, console: Console) -> None:
         line(f'Collector identity: {system.collector_username or "unavailable"}; SID: {system.collector_sid or "unavailable"}; elevated: {system.elevated}')
     line('Collection coverage')
     line(f'  {coverage_text(analysis.file_check)}')
+    line(f'  {malware_list_text(analysis)}')
     for run in sorted(snapshot.collector_runs, key=lambda run: run.collector.value):
         line(f'  {run.collector.value}: {run.status.value}; {run.item_count} items; scope: {json.dumps(run.scope, ensure_ascii=False)}')
         for issue in sorted(run.issues, key=lambda item: (item.observed_at, item.category, item.field or '', item.message)):
@@ -61,12 +63,32 @@ def render_console(report: InvestigationReport, console: Console) -> None:
     contexts = {context.finding_id: context for context in analysis.finding_context}
     process_by_id = {process.artifact_id: process for process in snapshot.processes}
 
+    def shortened(values: list) -> str:
+        more = len(values) - SHOWN_REFERENCES
+        return ', '.join(map(str, values[:SHOWN_REFERENCES])) + (f' and {more} more' if more > 0 else '')
+
     def process_labels(identifiers) -> str:
-        return ', '.join(
+        return shortened([
             f'{process_by_id[ident].name or "unknown"} (PID {process_by_id[ident].pid}; {ident})'
             for ident in identifiers
-        ) or 'none'
+        ]) or 'none'
 
+    sources = {item.artifact_id: item for item in [*snapshot.processes, *snapshot.persistence]}
+
+    def file_lines(item: FileArtifact) -> None:
+        line(f'  Path: {item.path}')
+        if item.opened_path is not None:
+            line(f'    Opened path: {item.opened_path}')
+        line(f'    SHA-256: {item.sha256}' if item.reason is None else f'    {REASON_TEXT[item.reason]}')
+        if item.size is not None:
+            line(f'    Size: {size_text(item.size)}')
+        shown = ', '.join(source_label(sources[ident]) for ident in item.source_artifact_ids[:SHOWN_SOURCES])
+        more = len(item.source_artifact_ids) - SHOWN_SOURCES
+        line(f'    Sources: {shown}' + (f' and {more} more' if more > 0 else ''))
+        if item.state == 'read' and (note := launcher_note(item.opened_path or item.path)):
+            line(f'    {note}')
+
+    files_by_id = {item.artifact_id: item for item in snapshot.files or []}
     for finding in analysis.findings:
         line(f'{finding.rule_id} [{finding.severity.value}] {finding.title} ({finding.finding_id})')
         line(f'  {finding.description}')
@@ -76,8 +98,15 @@ def render_console(report: InvestigationReport, console: Console) -> None:
             line('  What to check next:')
             for number, step in enumerate(finding.next_steps, 1):
                 line(f'    {number}. {step}')
-        line(f'  Artifacts: {", ".join(map(str, finding.artifact_ids))}; PIDs: {finding.pids}')
+        found_files = [files_by_id[ident] for ident in finding.artifact_ids if ident in files_by_id]
+        for item in found_files[:SHOWN_SOURCES]:
+            file_lines(item)
+        if len(found_files) > SHOWN_SOURCES:
+            line(f'  and {len(found_files) - SHOWN_SOURCES} more files')
+        line(f'  Artifacts: {shortened(finding.artifact_ids)}; PIDs: {shortened(finding.pids) or "none"}')
         for evidence in finding.evidence:
+            if evidence.artifact_id in files_by_id:
+                continue  # Already shown above, with the names of its sources.
             if evidence.field == 'decoded_command':
                 line(f'  {evidence.artifact_id} {evidence.field}: {evidence.explanation}')
                 if isinstance(evidence.value, str):
@@ -90,7 +119,7 @@ def render_console(report: InvestigationReport, console: Console) -> None:
             line(f'    Processes: {process_labels(context.process_ids)}')
             line(f'    Ancestors: {process_labels(context.ancestor_ids)}')
             line(f'    Children: {process_labels(context.child_ids)}')
-            line(f'    Connections: {", ".join(map(str, context.connection_ids)) or "none"}')
+            line(f'    Connections: {shortened(context.connection_ids) or "none"}')
     line('Process ancestry retains uncertain parent statuses; correlations do not inherit severity.')
     represented = {node.process_id for node in analysis.process_tree.nodes}
     processes = [process for process in snapshot.processes if process.artifact_id in represented]
@@ -112,26 +141,21 @@ def render_console(report: InvestigationReport, console: Console) -> None:
         line(f'  {ident}: ownership association unavailable')
     line(f'Persistence inventory: {len(snapshot.persistence)} entries; {len(snapshot.scheduled_tasks)} scheduled tasks; {len(snapshot.services)} services')
     line('Files')
+    if (listed := analysis.malware_list) and listed.list_sha256 is not None:
+        line(f'  {malware_list_text(analysis)}')
+        line(f'    List file name: {listed.list_name}')
+        line(f'    List SHA-256: {listed.list_sha256}')
+        line(f'    Lines used: {listed.rows_accepted:,}; lines not used: {listed.rows_rejected:,}')
+        line(f'    {LIST_NOTE}')
     unchecked = unchecked_text(analysis.file_check)
     line(f'  {unchecked or FILES_NOTE}')
     if not unchecked:
-        sources = {item.artifact_id: item for item in [*snapshot.processes, *snapshot.persistence]}
-        listed = [item for item in snapshot.files or [] if item.path is not None]
-        read = [item for item in listed if item.state == 'read']
+        with_path = [item for item in snapshot.files or [] if item.path is not None]
+        read = [item for item in with_path if item.state == 'read']
         if not read:
             line('  No files were read.')
-        for item in read + [item for item in listed if item.state != 'read']:
-            line(f'  Path: {item.path}')
-            if item.opened_path is not None:
-                line(f'    Opened path: {item.opened_path}')
-            line(f'    SHA-256: {item.sha256}' if item.reason is None else f'    {REASON_TEXT[item.reason]}')
-            if item.size is not None:
-                line(f'    Size: {size_text(item.size)}')
-            shown = ', '.join(source_label(sources[ident]) for ident in item.source_artifact_ids[:SHOWN_SOURCES])
-            more = len(item.source_artifact_ids) - SHOWN_SOURCES
-            line(f'    Sources: {shown}' + (f' and {more} more' if more > 0 else ''))
-            if item.state == 'read' and (note := launcher_note(item.opened_path or item.path)):
-                line(f'    {note}')
+        for item in read + [item for item in with_path if item.state != 'read']:
+            file_lines(item)
         without_path = Counter(item.reason for item in snapshot.files or [] if item.path is None)
         if without_path:
             line(f'  Not read, no path to show: {reason_counts(without_path)}')
@@ -139,3 +163,4 @@ def render_console(report: InvestigationReport, console: Console) -> None:
     for event in analysis.timeline:
         line(f'  {event.timestamp.isoformat()} [{event.basis}] {event.kind}: {event.description}')
     line('A point-in-time snapshot cannot reconstruct exited processes or past connections. Missing evidence and unsupported command grammar limit matching.')
+    line(malware_list_text(analysis))

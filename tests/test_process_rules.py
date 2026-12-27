@@ -748,6 +748,10 @@ RULE_GUIDANCE = {
         "Identify the product that installed it.",
         "Check the file's signature and folder permissions.",
         "Review the service account and start type.")),
+    "IRS-F001": (None, (
+        "Take the PC off the network.",
+        "Keep the file and do not open it.",
+        "Check where the list came from.")),
 }
 
 

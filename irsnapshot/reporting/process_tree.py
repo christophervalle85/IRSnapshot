@@ -2,11 +2,14 @@
 from collections.abc import Callable
 import re
 
+from rich.console import Console, ConsoleOptions, RenderResult
 from rich.text import Text
 from rich.tree import Tree
 
 from irsnapshot.models import ProcessArtifact, ProcessTree
 
+
+MAX_INDENT_LEVELS = 10
 
 # str.isprintable accepts these, but they draw nothing: joiners, fillers, variation
 # selectors and the blank Braille pattern.
@@ -28,7 +31,22 @@ def safe_text(value: str, encoding: str = 'utf-8') -> str:
     return visible.encode(encoding, 'backslashreplace').decode(encoding)
 
 
-def render_process_tree(tree: ProcessTree, processes: list[ProcessArtifact], encoding: str = 'utf-8') -> Tree:
+class MarkedText:
+    """Text whose wrapped rows start with a marker, to tell them from new report lines."""
+
+    def __init__(self, value: str, marker: str = '> ') -> None:
+        self.text = Text(value)
+        self.marker = marker
+
+    def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
+        first, *rest = self.text.wrap(console, max(options.max_width - len(self.marker), 1))
+        yield first
+        for row in rest:
+            yield Text(self.marker) + row
+
+
+def render_process_tree(tree: ProcessTree, processes: list[ProcessArtifact], encoding: str = 'utf-8',
+                        width: int = 80) -> Tree:
     tree = ProcessTree.model_validate(tree)
     records = [ProcessArtifact.model_validate(process) for process in processes]
     by_id = {process.artifact_id: process for process in records}
@@ -36,13 +54,18 @@ def render_process_tree(tree: ProcessTree, processes: list[ProcessArtifact], enc
     if len(by_id) != len(records) or set(by_id) != set(nodes):
         raise ValueError('Tree and process inventory must contain exactly the same unique artifacts')
     root = Tree(Text('Processes'))
-    pending = [(ident, root) for ident in reversed(tree.root_ids)]
+    # Each level takes 4 columns. Deeper processes keep the last indent, so names always have room.
+    indented = max(1, min(MAX_INDENT_LEVELS, (width - 20) // 4))
+    pending = [(ident, root, 1) for ident in reversed(tree.root_ids)]
     while pending:
-        ident, parent = pending.pop()
+        ident, parent, level = pending.pop()
         process, node = by_id[ident], nodes[ident]
         label = f'{safe_text(process.name or "unknown", encoding)} (PID {process.pid})'
         if node.parent_status not in ('root', 'linked'):
             label += f' [{node.parent_status}; reported PPID {process.ppid}]'
-        branch = parent.add(Text(label))
-        pending.extend((child, branch) for child in reversed(node.child_ids))
+        if level > indented:
+            label = f'[level {level}; parent PID {process.ppid}] {label}'
+        branch = parent.add(MarkedText(label))
+        below = branch if level < indented else parent
+        pending.extend((child, below, level + 1) for child in reversed(node.child_ids))
     return root

@@ -261,3 +261,28 @@ def test_json_evidence_escapes_hidden_characters_and_stays_valid(snapshot_data):
     assert json.loads(block) == report.snapshot.users[0].model_dump(mode='json')
     assert '实验 café 😀 \\u202e\\u200b\\u007f\\u3164\\ufe0f\\udb40\\udd00\\n' in block
     assert block.startswith('{\n  "')
+
+
+def test_hidden_characters_show_as_codes_outside_evidence_blocks_too(snapshot_data):
+    from irsnapshot.reporting.html_report import render_html
+    hidden = '\u202e\u2066\u200b\x7f\u3164'
+    snapshot_data['system'].update(hostname=f'host{hidden}', collector_username=f'user{hidden}')
+    snapshot_data['processes'][0].update(name=f'proc{hidden}.exe', executable=f'C:\\Example\\{hidden}.exe',
+                                         username=f'owner{hidden}')
+    snapshot_data['persistence'][0]['entry_name'] = f'entry{hidden}'
+    run = next(run for run in snapshot_data['collector_runs'] if run['collector'] == 'network')
+    run.update(status='partial', scope=[f'scope{hidden}'], issues=[{
+        'collector': 'network', 'observed_at': run['finished_at'], 'category': 'invalid_data', 'field': f'field{hidden}',
+        'target': f'target{hidden}', 'message': f'message{hidden}'}])
+    rendered = render_html(report_for(SystemSnapshot.model_validate(snapshot_data)))
+    assert not any(char in rendered for char in hidden)
+    codes = '\\u202e\\u2066\\u200b\\x7f\\u3164'
+    for label in ('host', 'user', 'proc', 'entry', 'scope', 'field', 'target', 'message'):
+        assert label + codes in rendered
+
+
+def test_line_breaks_between_merged_descriptions_are_not_shown_as_codes(snapshot_data):
+    from irsnapshot.reporting.html_report import render_html
+    report = decoded_report(snapshot_data, encode('Write-Output 1'))
+    report.analysis.findings[0].description = 'First reason.\nSecond reason.'
+    assert 'First reason.\nSecond reason.' in render_html(report)

@@ -213,3 +213,18 @@ def test_rule_next_steps_reach_the_analysis_in_order(snapshot_data):
     result = analyze(SystemSnapshot.model_validate(snapshot_data), [rule])
     assert result.complete
     assert result.findings[0].next_steps == ['Second letter B.', 'First letter A.']
+
+
+def test_artifact_inventory_is_not_rebuilt_for_every_finding(snapshot_data, monkeypatch):
+    analyze, Rule = api()
+    snapshot = SystemSnapshot.model_validate(snapshot_data)
+    calls = []
+    original = SystemSnapshot.artifacts
+    monkeypatch.setattr(SystemSnapshot, 'artifacts', lambda self: calls.append(1) or original(self))
+    def count(total):
+        calls.clear()
+        rule = Rule(rule_id='X001', title='Test rule', severity=Severity.LOW,
+                    evaluator=lambda context: [finding(context, value=str(i)) for i in range(total)])
+        assert len(analyze(snapshot, [rule]).findings[0].evidence) == total
+        return len(calls)
+    assert count(50) == count(1)

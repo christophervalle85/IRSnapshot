@@ -2,6 +2,7 @@
 from collections.abc import Sequence
 from copy import deepcopy
 import json
+from uuid import UUID
 
 from irsnapshot.analyzers.network import correlate_network
 from irsnapshot.analyzers.process_tree import build_process_tree
@@ -43,6 +44,8 @@ def analyze_snapshot(snapshot: SystemSnapshot, rules: Sequence[Rule] = DEFAULT_R
     context = AnalysisContext(snapshot=snapshot, tree=tree, network_links=links)
     findings: list[Finding] = []
     issues: list[AnalysisIssue] = []
+    known_ids = {artifact.artifact_id for artifact in snapshot.artifacts()}
+    process_pids = {process.artifact_id: process.pid for process in snapshot.processes}
     for rule in rules:
         rule_id = getattr(rule, 'rule_id', None)
         try:
@@ -51,7 +54,7 @@ def analyze_snapshot(snapshot: SystemSnapshot, rules: Sequence[Rule] = DEFAULT_R
             if not isinstance(returned, list):
                 raise ValueError('Rule must return a list of Finding models')
             # Validate against pristine evidence, not the evaluator's private copy.
-            batch = [_validate_finding(value, rule, snapshot) for value in returned]
+            batch = [_validate_finding(value, rule, snapshot.snapshot_id, known_ids, process_pids) for value in returned]
             findings.extend(batch)
         except Exception as exc:
             issues.append(AnalysisIssue(
@@ -84,22 +87,22 @@ def _validate_rule(rule: Rule) -> None:
         raise ValueError('Invalid rule metadata')
 
 
-def _validate_finding(value: Finding, rule: Rule, snapshot: SystemSnapshot) -> Finding:
+def _validate_finding(value: Finding, rule: Rule, snapshot_id: UUID, known_ids: set[UUID],
+                      process_pids: dict[UUID, int]) -> Finding:
     if not isinstance(value, Finding):
         raise ValueError('Rule must return Finding models')
     result = Finding.model_validate(value).model_copy(deep=True)
     if (result.rule_id, result.title, result.severity, result.mitre_technique, tuple(result.next_steps)) != (
             rule.rule_id, rule.title, rule.severity, rule.mitre_technique, rule.next_steps):
         raise ValueError('Finding metadata must match its rule')
-    allowed = {artifact.artifact_id for artifact in snapshot.artifacts()}
-    if not set(result.artifact_ids).issubset(allowed):
+    if not known_ids.issuperset(result.artifact_ids):
         raise ValueError('Finding references unknown artifacts')
-    allowed_pids = {p.pid for p in snapshot.processes if p.artifact_id in result.artifact_ids}
+    allowed_pids = {process_pids[ident] for ident in result.artifact_ids if ident in process_pids}
     if not set(result.pids).issubset(allowed_pids):
         raise ValueError('PID hints must match referenced process artifacts')
     result.artifact_ids.sort(key=lambda ident: ident.int)
     result.pids = sorted(set(result.pids))
-    result.finding_id = finding_id(snapshot.snapshot_id, rule.rule_id, result.artifact_ids)
+    result.finding_id = finding_id(snapshot_id, rule.rule_id, result.artifact_ids)
     return result
 
 

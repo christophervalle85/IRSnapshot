@@ -7,7 +7,7 @@ These APIs interpret already captured, validated evidence. They do not collect e
 | Module | Function | Result |
 |---|---|---|
 | `analyzers.process_tree` | `build_process_tree(processes)` | `ProcessTree` |
-| `reporting.process_tree` | `render_process_tree(tree, processes)` | Rich `Tree` |
+| `reporting.process_tree` | `render_process_tree(tree, processes, width=console.width)` | Rich `Tree` fitted to that width |
 | `analyzers.paths` | `classify_path(path, context, owner_sid=None)` | `PathAssessment` |
 | `analyzers.commands` | `parse_process_command(process)` | `CommandFacts` |
 | `analyzers.commands` | `parse_command_target(command)` | `CommandTarget` |

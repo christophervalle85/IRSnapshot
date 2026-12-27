@@ -10,6 +10,7 @@ import pytest
 from pydantic import ValidationError
 from typer.testing import CliRunner
 
+from defender_data import add_defender
 from irsnapshot.analyzers.engine import analyze_snapshot
 from irsnapshot.cli import app
 from irsnapshot.models import (INCOMPLETE_FILE_REASONS, AnalysisIssue, FileArtifact, FileCheckSummary,
@@ -48,7 +49,7 @@ def with_files(data, files, status='ok', issues=()):
         'collector': 'files', 'status': status, 'started_at': end, 'finished_at': end, 'item_count': len(files),
         'scope': ['fixture'], 'issues': [{'collector': 'files', 'category': 'unavailable', 'message': text,
                                           'observed_at': end} for text in issues]}]
-    return data
+    return data if 'defender' in data else add_defender(data)
 
 
 def sources_of(data):
@@ -174,7 +175,7 @@ def test_analysis_schema_versions_and_file_summary_agree(data):
     InvestigationReport.model_validate(report)
     for version in ('1.0', '1.1'):
         analysis = {**report['analysis'], 'schema_version': version}
-        del analysis['file_check'], analysis['malware_list']
+        del analysis['file_check'], analysis['malware_list'], analysis['defender_check']
         with pytest.raises(ValidationError, match='requires a file check summary'):
             InvestigationReport.model_validate({**report, 'analysis': analysis})
     for change in (dict(file_check=None), dict(schema_version='1.1'), dict(file_check={'state': 'not_captured'}),
@@ -205,7 +206,7 @@ def test_file_summary_must_match_the_run_and_the_reasons(data):
 def test_older_analysis_reports_still_validate_and_stay_without_a_summary(snapshot_data, version):
     report = report_for(snapshot_data).model_dump(mode='json')
     report['analysis']['schema_version'] = version
-    del report['analysis']['file_check'], report['analysis']['malware_list']
+    del report['analysis']['file_check'], report['analysis']['malware_list'], report['analysis']['defender_check']
     loaded = InvestigationReport.model_validate_json(json.dumps(report))
     assert loaded.model_dump(mode='json') == report
     assert coverage_text(loaded.analysis.file_check) == 'Files: this snapshot was made before file checks existed.'

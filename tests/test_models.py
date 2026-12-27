@@ -311,6 +311,7 @@ def report_data(snapshot_data):
     return {"snapshot": snapshot_data, "analysis": {
         "snapshot_id": snapshot_data["snapshot_id"], "ruleset_version": "1.0",
         "complete": True, "file_check": {"state": "not_captured"}, "malware_list": {"state": "not_supplied"},
+        "defender_check": {"state": "not_captured", "history": "not_read"},
         "process_tree": {"nodes": [{
             "process_id": str(UUID(int=2)), "parent_status": "missing"}], "root_ids": [str(UUID(int=2))]}}}
 
@@ -361,7 +362,8 @@ def test_analysis_saved_with_schema_1_0_still_validates(snapshot_data):
     process_id = snapshot_data["processes"][0]["artifact_id"]
     data = report_data(snapshot_data)
     data["analysis"]["schema_version"] = "1.0"
-    del data["analysis"]["file_check"], data["analysis"]["malware_list"]
+    for field in ("file_check", "malware_list", "defender_check"):
+        del data["analysis"][field]
     data["analysis"]["findings"] = [{"finding_id": str(UUID(int=20)), "rule_id": "TEST-001",
         "title": "Synthetic", "severity": "low", "description": "Fixture review reason",
         "artifact_ids": [process_id], "pids": [400], "evidence": [{

@@ -65,8 +65,8 @@ def load_snapshot(path: Path) -> SystemSnapshot:
         raise SnapshotValidationError("Snapshot must contain a JSON object")
     if _has_lone_surrogate(data):
         raise SnapshotValidationError("Snapshot contains text that is not valid Unicode")
-    if data.get("schema_version") != "1.0":
-        raise SnapshotValidationError("An explicit supported schema_version of '1.0' is required")
+    if data.get("schema_version") not in ("1.0", "1.1"):
+        raise SnapshotValidationError("An explicit supported schema_version of '1.0' or '1.1' is required")
     try:
         result = SystemSnapshot.model_validate(data)
     except ValidationError as exc:
@@ -80,6 +80,14 @@ def load_snapshot(path: Path) -> SystemSnapshot:
     return result
 
 
+def snapshot_payload(snapshot: SystemSnapshot) -> bytes:
+    """Return the exact bytes that are saved, or raise when they exceed the size limit."""
+    payload = (snapshot.model_dump_json(indent=2) + "\n").encode("utf-8")
+    if len(payload) > MAX_SNAPSHOT_BYTES:
+        raise SnapshotValidationError("Snapshot exceeds the supported file size limit (64 MiB)")
+    return payload
+
+
 def write_snapshot(snapshot: SystemSnapshot, path: Path, *, overwrite: bool = False) -> None:
     """Publish a complete file atomically; refuse existing paths unless overwrite is explicit.
 
@@ -88,10 +96,7 @@ def write_snapshot(snapshot: SystemSnapshot, path: Path, *, overwrite: bool = Fa
     unsafe check-then-write fallback. The parent directory must already exist.
     """
     validated = SystemSnapshot.model_validate(snapshot)
-    payload = (validated.model_dump_json(indent=2) + "\n").encode("utf-8")
-    if len(payload) > MAX_SNAPSHOT_BYTES:
-        raise SnapshotValidationError("Snapshot exceeds the supported file size limit (64 MiB)")
-    _publish_bytes(payload, Path(path), overwrite=overwrite)
+    _publish_bytes(snapshot_payload(validated), Path(path), overwrite=overwrite)
     logger.info("Saved snapshot %s to %s", validated.snapshot_id, path)
 
 

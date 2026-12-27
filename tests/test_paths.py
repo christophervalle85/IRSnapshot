@@ -37,6 +37,7 @@ def test_captured_temp_root_classifies_a_child_without_owner_filtering():
         normalized_path=r"c:\users\ana\appdata\local\temp\tool.exe",
         confidence="known_root",
         basis="The normalized path is within a captured temp root; this is a lexical location hint, not an ACL or trust decision.",
+        resolved_path=r"c:\USERS\ANA\AppData\Local\Temp\tool.exe",
     )
 
 
@@ -460,4 +461,5 @@ def test_valid_absolute_unknown_location_states_lexical_limitations():
         normalized_path=r"z:\uncaptured\tool.exe",
         confidence="conventional_pattern",
         basis="No recognized captured root contains the normalized path; this confidence label only denotes a lexical fallback, and no ACL or trust conclusion is available.",
+        resolved_path=r"Z:\Uncaptured\tool.exe",
     )

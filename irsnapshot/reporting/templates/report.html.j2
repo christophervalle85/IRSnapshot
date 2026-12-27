@@ -1,4 +1,9 @@
 {% macro coverage_hint(source) -%}Source status: <strong>{{ coverage[source].status.value }}</strong>. <a href="#coverage-{{ source }}">Review {{ source }} coverage and limits</a>.{%- endmacro %}
+{%- macro source_links(idents) -%}{% for ident in idents %}<a href="#artifact-{{ ident }}">{{ source_labels[ident] }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{%- endmacro %}
+{%- macro file_entry(file) -%}<article class="file"><h4><code>{{ file.path }}</code></h4><dl>{% if file.opened_path is not none %}<dt>Opened path</dt><dd><code>{{ file.opened_path }}</code></dd>{% endif %}
+{% if file.sha256 is not none %}<dt>SHA-256</dt><dd><code>{{ file.sha256 }}</code></dd>{% endif %}{% if file.size is not none %}<dt>Size</dt><dd>{{ file.size|size }}</dd>{% endif %}
+<dt>Sources</dt><dd>{{ source_links(file.source_artifact_ids[:shown_sources]) }}{% if file.source_artifact_ids|length > shown_sources %}<details><summary>{{ file.source_artifact_ids|length - shown_sources }} more sources</summary>{{ source_links(file.source_artifact_ids[shown_sources:]) }}</details>{% endif %}</dd>
+{% if file.state == 'read' and launcher_note(file.opened_path or file.path) %}<dt>Limit</dt><dd>{{ launcher_note(file.opened_path or file.path) }}</dd>{% endif %}</dl><a href="#artifact-{{ file.artifact_id }}">Complete file evidence</a></article>{%- endmacro %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -18,7 +23,7 @@ section { background:var(--paper); border-top:3px solid var(--accent); padding:1
 .counts { display:flex; flex-wrap:wrap; gap:1rem 2rem; margin:1rem 0; } .counts strong { display:block; font-size:1.65rem; }
 .status { display:inline-block; padding:.18rem .55rem; border:1px solid var(--line); border-radius:.2rem; font-weight:700; }
 .partial,.incomplete { color:#7c3100; background:#fff0df; } .complete { color:#174c32; background:#eaf6ed; }
-.critical,.high { color:#8a1720; background:#ffedf0; } .medium { color:#754100; background:#fff1d9; } .low,.informational { color:#174b68; background:#eaf3ff; }
+.critical,.high { color:#8a1720; background:#ffedf0; } .medium { color:#754100; background:#fff1d9; } .low,.informational,.limited { color:#174b68; background:#eaf3ff; }
 .table-wrap { overflow-x:auto; } table { width:100%; border-collapse:collapse; font-size:.92rem; } caption { text-align:left; font-weight:700; margin-bottom:.7rem; }
 .coverage-table { min-width:650px; table-layout:fixed; } .coverage-table col:nth-child(1) { width:11rem; } .coverage-table col:nth-child(2) { width:6rem; } .coverage-table col:nth-child(3),.coverage-table col:nth-child(5) { width:4rem; }
 .coverage-table th,.coverage-table td:nth-child(2),.coverage-table td:nth-child(3),.coverage-table td:nth-child(5) { white-space:nowrap; }
@@ -27,10 +32,10 @@ th,td { text-align:left; vertical-align:top; border-bottom:1px solid var(--line)
 code,pre { font: .86rem/1.5 ui-monospace,monospace; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; } pre { padding:1rem; background:#f2f5f7; border:1px solid var(--line); }
 dl { display:grid; grid-template-columns:minmax(9rem,1fr) 3fr; gap:.35rem 1rem; } dt { font-weight:600; } dd { margin:0; overflow-wrap:anywhere; }
 article { border:1px solid var(--line); border-left:4px solid var(--accent); padding:1.15rem; margin:1rem 0; overflow-wrap:anywhere; }
-article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); padding:.7rem 0; } summary { cursor:pointer; font-weight:600; overflow-wrap:anywhere; }
+article h3 { margin:.6rem 0; } h4 { overflow-wrap:anywhere; } .file h4 { margin:0; } .file h4 code { font-weight:700; } .file dl { grid-template-columns:7rem 1fr; margin:.7rem 0; } details { border-bottom:1px solid var(--line); padding:.7rem 0; } summary { cursor:pointer; font-weight:600; overflow-wrap:anywhere; }
 .note { border-left:3px solid #7892a3; padding:.6rem 1rem; background:#f2f6f8; } .depth { color:var(--muted); display:block; font-size:.8rem; }
-@media(max-width:640px) { header,main,footer { padding:1rem; } section { padding:1rem; } dl { grid-template-columns:1fr; } dd { margin-bottom:.5rem; } }
-@media print { .table-wrap { overflow:visible; } .coverage-table,.network-table { min-width:0; table-layout:auto; } .coverage-table th,.coverage-table td,.network-table th,.compact { white-space:normal; } body { background:white; font-size:10pt; } header,main,footer { padding:.4rem; max-width:none; } nav { display:none; } section { border-top:1px solid #435b6e; padding:.6rem 0; } article { break-inside:avoid; } th { background:white; } a { color:inherit; } details { break-inside:auto; } }
+@media(max-width:640px) { header,main,footer { padding:1rem; } section { padding:1rem; } dl,.file dl { grid-template-columns:1fr; } dd { margin-bottom:.5rem; } }
+@media print { .table-wrap { overflow:visible; } .coverage-table,.network-table { min-width:0; table-layout:auto; } .coverage-table th,.coverage-table td,.network-table th,.compact { white-space:normal; } body { background:white; font-size:10pt; } header,main,footer { padding:.4rem; max-width:none; } nav { display:none; } section { border-top:1px solid #435b6e; padding:.6rem 0; } article { break-inside:avoid; } .file code { font-size:.78rem; } th { background:white; } a { color:inherit; } details { break-inside:auto; } summary { break-after:avoid; } }
 </style>
 </head>
 <body>
@@ -40,13 +45,14 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
 <p>{{ snapshot.system.hostname if snapshot.system and snapshot.system.hostname else 'Host unavailable' }} · <code>{{ snapshot.snapshot_id }}</code></p>
 <p class="muted">Captured {{ snapshot.started_at|utc }} — {{ snapshot.finished_at|utc }}<br>Capture tool {{ snapshot.tool_version }} · Snapshot schema {{ snapshot.schema_version }} · Analysis schema {{ analysis.schema_version }} · Ruleset {{ analysis.ruleset_version }}</p>
 <nav aria-label="Report sections">
-{% for anchor,label in [('summary','Summary'),('system','System'),('findings','Findings'),('ancestry','Process ancestry'),('processes','Referenced processes'),('network','Network'),('persistence','Persistence'),('timeline','Timeline'),('issues','Issues'),('raw','Raw evidence')] %}<a href="#{{ anchor }}">{{ label }}</a>{% endfor %}
+{% for anchor,label in [('summary','Summary'),('system','System'),('findings','Findings'),('ancestry','Process ancestry'),('processes','Referenced processes'),('network','Network'),('persistence','Persistence'),('files','Files'),('timeline','Timeline'),('issues','Issues'),('raw','Raw evidence')] %}<a href="#{{ anchor }}">{{ label }}</a>{% endfor %}
 </nav>
 </header>
 <main>
 <section id="summary">
 <h2>Summary and collection coverage</h2>
-<p><span class="status {{ 'partial' if partial else 'complete' }}">{{ 'Partial investigation' if partial else 'Investigation complete' }}</span> · Analysis: <strong>{{ 'Complete' if analysis.complete else 'Incomplete' }}</strong></p>
+<p><span class="status {{ outcome }}">{{ {'partial': 'Partial investigation', 'limited': 'Finished, some checks not run', 'complete': 'Investigation complete'}[outcome] }}</span> · Analysis: <strong>{{ 'Complete' if analysis.complete else 'Incomplete' }}</strong></p>
+<p>{{ file_coverage }} <a href="#files">Review files</a>.</p>
 <p>Findings are review priorities from supported rules, not verdicts. Associations do not inherit severity.</p>
 <div class="counts">{% for label,count in counts %}<div><strong>{{ count }}</strong>{{ label }} findings</div>{% endfor %}</div>
 {% if not findings %}<p class="note">No findings. This is not malware clearance: only supported rules and available evidence were evaluated. A clean result does not prove a clean host.</p>{% endif %}
@@ -84,7 +90,7 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
 </tbody></table></div>{% if not snapshot.processes %}<p>No processes captured. {{ coverage_hint('processes') }}</p>{% endif %}
 </section>
 <section id="processes"><h2>Referenced processes</h2><p class="muted">Finding artifacts and supplied correlation context, including ancestors and children.</p>
-{% for process in referenced %}<details><summary>{{ process.name or 'unknown' }} · PID {{ process.pid }} · {{ process.username or 'user unavailable' }}</summary><dl><dt>Executable</dt><dd><code>{{ process.executable if process.executable is not none else 'unavailable' }}</code></dd><dt>Reported creation</dt><dd>{{ process.created_at|utc }}</dd><dt>Observed</dt><dd>{{ process.observed_at|utc }}</dd></dl><pre>{{ process.command_line|evidence_json }}</pre><a href="#artifact-{{ process.artifact_id }}">Complete process evidence</a></details>{% else %}<p>No processes referenced by findings or correlation context.</p>{% endfor %}
+{% for process in referenced %}<details><summary>{{ process.name or 'unknown' }} · PID {{ process.pid }} · {{ process.username or 'user unavailable' }}</summary><dl><dt>Executable</dt><dd><code>{{ process.executable if process.executable is not none else 'unavailable' }}</code></dd><dt>SHA-256 (file at this path)</dt><dd>{% for file in files_by_source.get(process.artifact_id, []) %}{% if file.sha256 is not none %}<code>{{ file.sha256 }}</code>{% if file.opened_path is not none %}<br>Opened path: <code>{{ file.opened_path }}</code>{% endif %}{% if launcher_note(file.opened_path or file.path) %}<br>{{ launcher_note(file.opened_path or file.path) }}{% endif %}{% else %}{{ reason_text[file.reason] }}{% endif %}{% if not loop.last %}<br>{% endif %}{% else %}{{ files_unchecked or 'Not reached: the file check has no record for this process.' }}{% endfor %}</dd><dt>Reported creation</dt><dd>{{ process.created_at|utc }}</dd><dt>Observed</dt><dd>{{ process.observed_at|utc }}</dd></dl><pre>{{ process.command_line|evidence_json }}</pre><a href="#artifact-{{ process.artifact_id }}">Complete process evidence</a></details>{% else %}<p>No processes referenced by findings or correlation context.</p>{% endfor %}
 </section>
 <section id="network"><h2>Network ownership</h2><p>Snapshot PID associations are not historical ownership proof. Missing owners and temporal conflicts remain explicit.</p>
 <div class="table-wrap"><table class="network-table"><colgroup><col><col><col><col></colgroup><thead><tr><th scope="col">Connection</th><th scope="col">Local → remote</th><th scope="col">State / owning PID</th><th scope="col">Association status / process</th></tr></thead><tbody>
@@ -93,6 +99,14 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
 </section>
 <section id="persistence"><h2>Persistence</h2><h3>Persistence findings</h3>{% for finding in persistence_findings %}<p><span class="status {{ finding.severity.value }}">{{ finding.severity.value }}</span> <a href="#finding-{{ finding.finding_id }}">{{ finding.title }}</a> · {{ finding.rule_id }}</p>{% else %}<p>No persistence findings from supported rules and available evidence.</p>{% endfor %}
 {% for name,source,items in [('Persistence entries','persistence',snapshot.persistence),('Services','services',snapshot.services),('Scheduled tasks','scheduled_tasks',snapshot.scheduled_tasks)] %}<details><summary>Complete {{ name|lower }} inventory · {{ items|length }} items</summary>{% for item in items %}<h4>{{ item.entry_name if name == 'Persistence entries' else item.name }}</h4><pre>{{ item.model_dump(mode='json')|evidence_json }}</pre>{% else %}<p>No {{ name|lower }} captured. {{ coverage_hint(source) }}</p>{% endfor %}</details>{% endfor %}
+</section>
+<section id="files"><h2>Files</h2>
+{% if files_unchecked %}<p class="note">{{ files_unchecked }}</p>{% if 'files' in coverage %}<p>{{ coverage_hint('files') }}</p>{% endif %}
+{% else %}<p>{{ file_coverage }}</p><p>{{ files_note }}</p><p>{{ coverage_hint('files') }}</p>
+<h3>Files read</h3>{% if read_files %}<details><summary>Complete list of files read · {{ read_files|length }} {{ 'item' if read_files|length == 1 else 'items' }}</summary>{% for file in read_files %}{{ file_entry(file) }}{% endfor %}</details>{% else %}<p>No files were read.</p>{% endif %}
+<h3>Files not read</h3>{% for reason,items in unread_files %}<details><summary>{{ reason_text[reason].rstrip('.') }} · {{ items|length }} {{ 'item' if items|length == 1 else 'items' }}</summary>
+{% for file in items if file.path is not none %}{{ file_entry(file) }}{% endfor %}
+{% for file in items if file.path is none %}{% if loop.first %}<p>No path to show. Sources: {% endif %}{{ source_links(file.source_artifact_ids) }}{% if loop.last %}</p>{% else %}, {% endif %}{% endfor %}</details>{% else %}<p>{{ nothing_unread(analysis.file_check) }}</p>{% endfor %}{% endif %}
 </section>
 <section id="timeline"><h2>Factual timeline</h2><p>UTC only. Reported times come from artifacts; observed times mark collection boundaries. No event is invented for missing timestamps.</p><div class="table-wrap"><table><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Basis</th><th scope="col">Kind</th><th scope="col">Description / evidence</th></tr></thead><tbody>
 {% for event in analysis.timeline %}<tr><td>{{ event.timestamp|utc }}</td><td>{{ event.basis }}</td><td>{{ event.kind }}</td><td>{{ event.description }}{% for ident in event.artifact_ids %}<br><a href="#artifact-{{ ident }}">{{ ident }}</a>{% endfor %}</td></tr>{% else %}<tr><td colspan="4">Timeline unavailable; no events supplied by analysis.</td></tr>{% endfor %}
@@ -104,7 +118,7 @@ article h3 { margin:.6rem 0; } details { border-bottom:1px solid var(--line); pa
 {% for issue in analysis.issues %}<article><h4>{{ issue.component }} · {{ issue.rule_id or 'component' }}</h4><p>{{ issue.message }}</p>{% for ident in issue.artifact_ids %}<a href="#artifact-{{ ident }}">{{ ident }}</a> {% endfor %}</article>{% else %}<p>No analysis issues recorded.</p>{% endfor %}
 </section>
 <section id="raw"><h2>Raw evidence</h2><p class="muted">Literal captured fields. Null means unavailable or inapplicable; inventory is bounded by collection scope. Artifact strings are evidence, never active external links.</p>
-{% for name,items in raw_groups %}<h3>{{ name }} · {{ items|length }} items</h3>{% for artifact in items %}<details id="artifact-{{ artifact.artifact_id }}"><summary>{{ name }} · {{ artifact.artifact_id }}</summary><pre>{{ artifact.model_dump(mode='json')|evidence_json }}</pre></details>{% else %}<p>No {{ name }} evidence available. {{ coverage_hint(name) }}</p>{% endfor %}{% endfor %}
+{% for name,items in raw_groups %}<h3>{{ name }} · {{ 'not captured' if items is none else items|length ~ ' items' }}</h3>{% for artifact in items or [] %}<details id="artifact-{{ artifact.artifact_id }}"><summary>{{ name }} · {{ artifact.artifact_id }}{% if artifact.artifact_id in source_labels %} · {{ source_labels[artifact.artifact_id] }}{% endif %}</summary><pre>{{ artifact.model_dump(mode='json')|evidence_json }}</pre></details>{% else %}<p>{% if items is none %}{{ files_unchecked }}{% else %}No {{ name }} evidence available. {{ coverage_hint(name) }}{% endif %}</p>{% endfor %}{% endfor %}
 <details><summary>Path interpretation context</summary><pre>{{ snapshot.path_context.model_dump(mode='json')|evidence_json }}</pre></details>
 <details><summary>Complete analysis relationships and metadata</summary><pre>{{ analysis.model_dump(mode='json')|evidence_json }}</pre></details>
 </section>

@@ -7,7 +7,9 @@ import re
 
 from jinja2 import Environment, StrictUndefined
 
-from irsnapshot.models import CollectionStatus, InvestigationReport
+from irsnapshot.models import InvestigationReport
+from irsnapshot.reporting.coverage import (FILES_NOTE, REASON_TEXT, SHOWN_SOURCES, coverage_text, launcher_note,
+                                           nothing_unread_text, report_outcome, size_text, source_label, unchecked_text)
 from irsnapshot.reporting.json_report import MAX_REPORT_BYTES
 from irsnapshot.reporting.process_tree import escape_hidden, safe_text
 from irsnapshot.severity import Severity
@@ -59,20 +61,32 @@ def render_html(report: InvestigationReport) -> str:
                       for ident in c.process_ids + c.ancestor_ids + c.child_ids)
     links = {link.connection_id: link for link in analysis.network_links}
     persistence_ids = {p.artifact_id for p in snapshot.persistence + snapshot.services + snapshot.scheduled_tasks}
+    read_files = [item for item in snapshot.files or [] if item.state == 'read']
+    # The reasons that leave the check incomplete come last in REASON_TEXT, so they are shown first.
+    unread_files = [(reason, items) for reason in reversed(REASON_TEXT)
+                    if (items := [item for item in snapshot.files or [] if item.reason == reason])]
+    files_by_source = {}
+    for item in snapshot.files or []:
+        for ident in item.source_artifact_ids:
+            files_by_source.setdefault(ident, []).append(item)
     raw_groups = [('system', [snapshot.system] if snapshot.system else []),
                   *[(name, getattr(snapshot, name)) for name in
-                    ('processes', 'network', 'users', 'services', 'scheduled_tasks', 'persistence')]]
+                    ('processes', 'network', 'users', 'services', 'scheduled_tasks', 'persistence', 'files')]]
     environment = Environment(autoescape=True, undefined=StrictUndefined, keep_trailing_newline=True, finalize=_visible)
-    environment.filters.update(utc=_utc, evidence_json=_json, visible_lines=_visible_lines)
+    environment.filters.update(utc=_utc, evidence_json=_json, visible_lines=_visible_lines, size=size_text)
     template = environment.from_string(files('irsnapshot.reporting').joinpath('templates/report.html.j2').read_text(encoding='utf-8'))
     rendered = template.render(
         report=report, snapshot=snapshot, analysis=analysis, findings=findings,
-        partial=not analysis.complete or any(r.status != CollectionStatus.OK for r in snapshot.collector_runs),
+        outcome=report_outcome(report),
         counts=[(severity.value, sum(f.severity == severity for f in findings)) for severity in reversed(Severity)],
         processes=processes, contexts=contexts, tree_rows=tree_rows, missing_tree=missing_tree,
         referenced=[p for p in sorted(snapshot.processes, key=lambda p: (p.pid, p.artifact_id.int)) if p.artifact_id in referenced],
         links=links, persistence_findings=[f for f in findings if persistence_ids.intersection(f.artifact_ids)],
         raw_groups=raw_groups, coverage={run.collector.value: run for run in snapshot.collector_runs},
+        file_coverage=coverage_text(analysis.file_check), files_unchecked=unchecked_text(analysis.file_check),
+        files_note=FILES_NOTE, nothing_unread=nothing_unread_text, read_files=read_files, unread_files=unread_files, files_by_source=files_by_source,
+        reason_text=REASON_TEXT, launcher_note=launcher_note, shown_sources=SHOWN_SOURCES,
+        source_labels={item.artifact_id: source_label(item) for item in [*snapshot.processes, *snapshot.persistence]},
     )
     if len(rendered.encode('utf-8')) > MAX_REPORT_BYTES:
         raise ValueError('Report exceeds the supported file size limit (128 MiB)')

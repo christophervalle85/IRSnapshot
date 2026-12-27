@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def install_collection(monkeypatch, sample='benign'):
     import irsnapshot.investigation as investigation
     snapshot = load_snapshot(ROOT / f'samples/{sample}.snapshot.json')
-    monkeypatch.setattr(investigation, 'collect_snapshot', lambda: snapshot)
+    monkeypatch.setattr(investigation, 'collect_snapshot', lambda **options: snapshot)
     return snapshot
 
 
@@ -144,7 +144,7 @@ def test_scoped_logger_restores_all_state_and_does_not_emit_raw_evidence(tmp_pat
     child.propagate = False
     package.disabled = True
     saved = {logger: logger_state(logger) for logger in [package, child, root]}
-    def collect():
+    def collect(**options):
         child.error('evidence\x1b[2J\rspoof\nnew-line')
         if failure == 'runtime':
             raise RuntimeError('private command')
@@ -192,7 +192,7 @@ def test_log_open_failure_is_fatal_before_collection_and_restores_logger(tmp_pat
     def fail(*args, **kwargs):
         raise OSError('private path')
     monkeypatch.setattr(investigation, '_open_log', fail)
-    monkeypatch.setattr(investigation, 'collect_snapshot', lambda: pytest.fail('collection before log open'))
+    monkeypatch.setattr(investigation, 'collect_snapshot', lambda **options: pytest.fail('collection before log open'))
     with pytest.raises(OSError):
         run_investigation(tmp_path)
     assert logger_state(logging.getLogger('irsnapshot')) == state
@@ -264,7 +264,7 @@ def test_collector_isolation_cannot_hide_fatal_log_failure(tmp_path, monkeypatch
     # Every failed source is isolated by the actual pipeline. Its error logging
     # must still stop the workflow before a partial result is published.
     for module in [pipeline.system, pipeline.processes, pipeline.network, pipeline.users,
-                   pipeline.services, pipeline.scheduled_tasks, pipeline.persistence]:
+                   pipeline.services, pipeline.scheduled_tasks, pipeline.persistence, pipeline.files]:
         monkeypatch.setattr(module, 'collect', lambda *args: unavailable(args[0]))
     real_open = investigation._open_log
     class BrokenStream:
@@ -276,7 +276,7 @@ def test_collector_isolation_cannot_hide_fatal_log_failure(tmp_path, monkeypatch
         def flush(self): return self.stream.flush()
         def close(self): return self.stream.close()
     monkeypatch.setattr(investigation, '_open_log', lambda *args: BrokenStream(real_open(*args)))
-    monkeypatch.setattr(investigation, 'collect_snapshot', lambda: pipeline.collect_snapshot(CollectionContext(windows=Adapter())))
+    monkeypatch.setattr(investigation, 'collect_snapshot', lambda **options: pipeline.collect_snapshot(CollectionContext(windows=Adapter()), **options))
     with pytest.raises(investigation.InvestigationError) as caught:
         investigation.run_investigation(tmp_path)
     assert caught.value.snapshot_path is None

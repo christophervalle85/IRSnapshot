@@ -12,8 +12,9 @@ from irsnapshot.analyzers.engine import analyze_snapshot
 from irsnapshot.pipeline import collect_snapshot
 from irsnapshot.investigation import InvestigationError, InvestigationInterrupted, run_investigation
 from irsnapshot.reporting.html_report import write_html_report
-from irsnapshot.models import CollectionStatus, InvestigationReport
+from irsnapshot.models import CollectionStatus, InvestigationReport, summarize_files
 from irsnapshot.reporting.console import render_console
+from irsnapshot.reporting.coverage import FILE_CHECK_WARNING, coverage_text, report_outcome
 from irsnapshot.reporting.json_report import write_json_report
 from irsnapshot.reporting.process_tree import safe_text
 from irsnapshot.storage import SnapshotValidationError, load_snapshot, write_snapshot
@@ -62,6 +63,12 @@ class _InputAliasError(ValueError):
     pass
 
 
+_SkipFileCheck = Annotated[bool, typer.Option(
+    '--skip-file-check', help='Do not read program files. The result is then marked as partial.')]
+_OUTCOMES = {'partial': 'partial investigation', 'limited': 'finished, some checks not run',
+             'complete': 'complete investigation'}
+
+
 def _guard_input(source: Path, output: Path) -> None:
     # resolve also catches aliases through directory symlinks and relative paths.
     if source.resolve() == output.resolve() or (output.exists() and source.samefile(output)):
@@ -72,6 +79,7 @@ def _guard_input(source: Path, output: Path) -> None:
 def collect(
     output: Annotated[Path, typer.Option('--output', help='Save the collected snapshot as UTF-8 JSON.')],
     overwrite: Annotated[bool, typer.Option('--overwrite', help='Replace an existing snapshot destination.')] = False,
+    skip_file_check: _SkipFileCheck = False,
 ) -> None:
     """Collect local Windows evidence and save one validated snapshot."""
     # This early guard avoids endpoint calls for an already occupied destination.
@@ -80,8 +88,10 @@ def collect(
         if not overwrite:
             typer.echo(f'Output already exists: {safe_text(str(output))}. Use --overwrite to replace it.', err=True)
             raise typer.Exit(1)
+    if not skip_file_check:
+        typer.echo(FILE_CHECK_WARNING, err=True)
     try:
-        snapshot = collect_snapshot()
+        snapshot = collect_snapshot(check_files=not skip_file_check)
         write_snapshot(snapshot, output, overwrite=overwrite)
     except KeyboardInterrupt:
         typer.echo('Collection interrupted.', err=True)
@@ -105,6 +115,7 @@ def collect(
         f'({run.item_count} item{"s" if run.item_count != 1 else ""}, '
         f'{len(run.issues)} issue{"s" if len(run.issues) != 1 else ""})'
         for run in snapshot.collector_runs))
+    typer.echo(coverage_text(summarize_files(snapshot)))
     partial = any(run.status != CollectionStatus.OK for run in snapshot.collector_runs)
     if partial:
         typer.echo('Analyze saved snapshot to inspect issues.')
@@ -144,19 +155,15 @@ def analyze(
     raise typer.Exit(3 if partial else 0)
 
 
-def _report_partial(report: InvestigationReport) -> bool:
-    return not report.analysis.complete or any(run.status != CollectionStatus.OK for run in report.snapshot.collector_runs)
-
-
 def _report_summary(report: InvestigationReport, output: Path) -> None:
-    partial = _report_partial(report)
     typer.echo(f'Investigation {report.snapshot.snapshot_id}; output: {_stdout_text(str(output))}')
-    typer.echo('Outcome: ' + ('partial investigation' if partial else 'complete investigation')
+    typer.echo('Outcome: ' + _OUTCOMES[report_outcome(report)]
                + f'; {len(report.analysis.findings)} findings; analysis '
                + ('complete' if report.analysis.complete else 'incomplete'))
     typer.echo('Coverage: ' + '; '.join(
         f'{run.collector.value} {run.status.value} ({run.item_count} items, {len(run.issues)} issues)'
         for run in report.snapshot.collector_runs))
+    typer.echo(coverage_text(report.analysis.file_check))
     if not report.analysis.findings:
         typer.echo('No findings from supported rules and available evidence; this is not malware clearance.')
 
@@ -184,17 +191,20 @@ def report(
     except Exception as exc:
         typer.echo(f'Report failed ({type(exc).__name__}). Check the input and output paths and available storage.', err=True)
         raise typer.Exit(1)
-    raise typer.Exit(3 if _report_partial(result) else 0)
+    raise typer.Exit(3 if report_outcome(result) == 'partial' else 0)
 
 
 @app.command()
 def run(
     output: Annotated[Path, typer.Option('--output', help='Save snapshot, JSON analysis, HTML report and local log in this directory.')],
     overwrite: Annotated[bool, typer.Option('--overwrite', help='Replace reserved artifacts while preserving unrelated files.')] = False,
+    skip_file_check: _SkipFileCheck = False,
 ) -> None:
     """Collect local Windows evidence, preserve the snapshot and publish reports."""
+    if not skip_file_check:
+        typer.echo(FILE_CHECK_WARNING, err=True)
     try:
-        result = run_investigation(output, overwrite=overwrite)
+        result = run_investigation(output, overwrite=overwrite, check_files=not skip_file_check)
         _report_summary(result, output)
     except KeyboardInterrupt as exc:
         typer.echo('Investigation interrupted.', err=True)
@@ -213,4 +223,4 @@ def run(
         if isinstance(exc, InvestigationError) and exc.snapshot_path is not None:
             typer.echo(f'Snapshot preserved: {safe_text(str(exc.snapshot_path))}', err=True)
         raise typer.Exit(1)
-    raise typer.Exit(3 if _report_partial(result) else 0)
+    raise typer.Exit(3 if report_outcome(result) == 'partial' else 0)

@@ -1,6 +1,7 @@
 """Read-only Windows adapters with strict, failure-preserving local boundaries."""
 import base64
 from datetime import UTC, datetime
+import hashlib
 import json
 import math
 import ntpath
@@ -9,12 +10,14 @@ import platform
 import stat
 import struct
 import subprocess
+from threading import Event
 
 import psutil
 from pydantic import ValidationError
+from irsnapshot.analyzers.paths import file_path_problem
 from irsnapshot.models import EnvironmentValue, KnownPath, PathContext, TaskAction, TaskTrigger
 from irsnapshot.collectors.contracts import (
-    AdapterIssue, NoInputs, QueryInputs, QueryResponse, RunResponse, RunValue,
+    AdapterIssue, FileReading, NoInputs, QueryInputs, QueryResponse, RunResponse, RunValue,
     ShortcutInputs, ShortcutRecord, ShortcutsResponse, StartupFile, StartupResponse,
     SystemReading, TaskRecord, TasksResponse, UserRecord, UsersResponse, WindowsQuery,
 )
@@ -38,6 +41,26 @@ def _local_path(path):
     return (len(drive) == 2 and drive[0].isalpha() and drive[1] == ':'
             and tail.startswith(('\\', '/')) and '\x00' not in path
             and not any(part == '..' for part in path.replace('/', '\\').split('\\')))
+
+
+_LOCAL_DRIVES = (2, 3, 5, 6)  # Removable, fixed, CD-ROM and RAM disk.
+_DIRECTORY = 0x10
+_DEVICE = 0x40
+_REPARSE_POINT = 0x400
+# Set when reading would first fetch the contents from another place. RECALL_ON_OPEN is not
+# here: on an open file its bit has another meaning, which is common on Windows' own files.
+_NOT_STORED_LOCALLY = 0x1000 | 0x400000  # OFFLINE and RECALL_ON_DATA_ACCESS
+_READ_BLOCK = 1024 * 1024
+_FILE_ERRORS = {2: 'not_found', 3: 'not_found', 5: 'access_denied', 32: 'in_use', 21: 'not_local', 33: 'in_use',
+                225: 'blocked_by_antivirus', 226: 'blocked_by_antivirus'}
+
+
+def _attribute_problem(attributes):
+    if attributes & _NOT_STORED_LOCALLY and not attributes & _DIRECTORY:
+        return 'cloud_only'
+    if attributes & _REPARSE_POINT:
+        return 'link'
+    return 'not_a_file' if attributes & (_DIRECTORY | _DEVICE) else None
 
 
 _RESPONSE_TYPES = {
@@ -207,7 +230,7 @@ class WindowsAdapter:
         if not _local_path(path):
             raise ValueError('Non-local path is outside collection scope')
         drive, tail = ntpath.splitdrive(path)
-        if self.native.drive_type(drive + '\\') not in (2, 3, 5, 6):
+        if self.native.drive_type(drive + '\\') not in _LOCAL_DRIVES:
             raise ValueError('Remote or unavailable drive is outside collection scope')
         current = drive + '\\'
         for component in tail.replace('/', '\\').strip('\\').split('\\'):
@@ -217,6 +240,84 @@ class WindowsAdapter:
             metadata = self.lstat(current)
             if getattr(metadata, 'st_file_attributes', 0) & 0x400 or stat.S_ISLNK(metadata.st_mode):
                 raise ValueError('Reparse traversal is outside collection scope')
+
+    def read_file(self, path: str, *, max_bytes: int, stop: Event) -> FileReading:
+        """Hash one local file, or say why it was not read.
+
+        Refuses links it finds. This is a best-effort check, not a filesystem sandbox.
+        Setting stop ends the read at the next block; the caller has then given up on it.
+        """
+        self.ensure_supported()
+        problem = file_path_problem(path)
+        if problem is not None or path != ntpath.normpath(path):
+            return FileReading(reason=problem or 'unsupported_path')
+        try:
+            self.native.hide_error_dialogs()
+        except OSError:
+            pass  # Only the dialogs depend on it, not the reading.
+        try:
+            problem = self._location_problem(path)
+            if problem is not None:
+                return FileReading(reason=problem)
+            handle = self.native.open_file('\\\\?\\' + path)
+            try:
+                return self._hash_open_file(handle, max_bytes, stop)
+            finally:
+                self.native.close_handle(handle)
+        except OSError as error:
+            return FileReading(reason=_FILE_ERRORS.get(getattr(error, 'winerror', None), 'read_error'))
+
+    def _location_problem(self, path):
+        """Check the drive and each folder before opening, as _safe_local_access does."""
+        drive, tail = ntpath.splitdrive(path)
+        if self.native.drive_type(drive + '\\') not in _LOCAL_DRIVES:
+            return 'not_local'
+        parts = [part for part in tail.split('\\') if part]
+        # The prefix allows long paths and stops Windows from changing the name.
+        current = '\\\\?\\' + drive + '\\'
+        problem = 'not_a_file'  # A drive has no file name.
+        for number, part in enumerate(parts, 1):
+            current = ntpath.join(current, part)
+            metadata = self.lstat(current)
+            attributes = getattr(metadata, 'st_file_attributes', 0)
+            problem = _attribute_problem(attributes)
+            if stat.S_ISLNK(metadata.st_mode) or (number < len(parts) and attributes & _REPARSE_POINT):
+                return 'link'
+        return problem
+
+    def _hash_open_file(self, handle, max_bytes, stop):
+        if not self.native.is_disk_file(handle):
+            return FileReading(reason='not_a_file')
+        before = self.native.file_information(handle)
+        problem = _attribute_problem(before.attributes)
+        if problem is not None:
+            return FileReading(reason=problem)
+        try:
+            final_path = self.native.final_path(handle)
+        except OSError:
+            # The file is open, so this error says nothing about whether it exists.
+            return FileReading(reason='read_error')
+        if not final_path.startswith('\\\\?\\') or file_path_problem(final_path[4:]) in ('no_full_path', 'not_local'):
+            return FileReading(reason='not_local')
+        final_path = final_path[4:]
+        if self.native.drive_type(final_path[:3]) not in _LOCAL_DRIVES:
+            return FileReading(reason='not_local')
+        if before.size > max_bytes:
+            return FileReading(reason='too_large', size=before.size, final_path=final_path)
+        digest, remaining = hashlib.sha256(), before.size
+        while remaining and not stop.is_set():
+            block = self.native.read_file(handle, min(remaining, _READ_BLOCK))
+            if not block:
+                break
+            digest.update(block)
+            remaining -= len(block)
+        if stop.is_set():
+            return FileReading(reason='timed_out')
+        after = self.native.file_information(handle)
+        if remaining or (before.size, before.write_time, before.identity) != (
+                after.size, after.write_time, after.identity):
+            return FileReading(reason='changed', final_path=final_path)
+        return FileReading(size=before.size, sha256=digest.hexdigest(), final_path=final_path)
 
     def system_reading(self):
         self.ensure_supported()

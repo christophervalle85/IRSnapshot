@@ -25,7 +25,7 @@ def test_each_command_has_help(command):
 @pytest.mark.parametrize('sample,code', [('benign', 0), ('review', 0), ('partial', 3)])
 def test_report_analyzes_offline_and_protects_existing_output(tmp_path, monkeypatch, sample, code):
     import irsnapshot.cli as cli
-    monkeypatch.setattr(cli, 'collect_snapshot', lambda: pytest.fail('offline report collected endpoint'))
+    monkeypatch.setattr(cli, 'collect_snapshot', lambda **options: pytest.fail('offline report collected endpoint'))
     # DEL is nonprintable but legal in Windows filenames; C0 controls are not.
     output = tmp_path / '[red]report\x7f.html'
     args = ['report', str(ROOT / f'samples/{sample}.snapshot.json'), '--output', str(output)]
@@ -93,7 +93,7 @@ def test_report_bad_input_and_interruption(tmp_path, monkeypatch):
 def test_run_uses_real_analysis_and_writers(tmp_path, monkeypatch, sample, code):
     import irsnapshot.investigation as investigation
     snapshot = load_snapshot(ROOT / f'samples/{sample}.snapshot.json')
-    monkeypatch.setattr(investigation, 'collect_snapshot', lambda: snapshot)
+    monkeypatch.setattr(investigation, 'collect_snapshot', lambda **options: snapshot)
     output = tmp_path / '[red]investigation'
     result = runner.invoke(app, ['run', '--output', str(output)])
     assert result.exit_code == code, result.output
@@ -106,7 +106,7 @@ def test_run_uses_real_analysis_and_writers(tmp_path, monkeypatch, sample, code)
 @pytest.mark.parametrize('interrupt', [False, True])
 def test_run_failure_reports_preserved_snapshot_safely(tmp_path, monkeypatch, interrupt):
     import irsnapshot.investigation as investigation
-    monkeypatch.setattr(investigation, 'collect_snapshot', lambda: load_snapshot(ROOT / 'samples/benign.snapshot.json'))
+    monkeypatch.setattr(investigation, 'collect_snapshot', lambda **options: load_snapshot(ROOT / 'samples/benign.snapshot.json'))
     def fail(*args, **kwargs):
         if interrupt:
             raise KeyboardInterrupt()
@@ -124,7 +124,7 @@ def test_run_failure_reports_preserved_snapshot_safely(tmp_path, monkeypatch, in
 def test_run_unsupported_platform_is_actionable_preserves_prior_evidence(tmp_path, monkeypatch):
     import irsnapshot.investigation as investigation
     from irsnapshot.collectors.windows import UnsupportedPlatformError
-    def unsupported():
+    def unsupported(**options):
         raise UnsupportedPlatformError('raw secret')
     monkeypatch.setattr(investigation, 'collect_snapshot', unsupported)
     for name in ['snapshot.json', 'analysis.json', 'report.html']:
@@ -138,7 +138,7 @@ def test_run_unsupported_platform_is_actionable_preserves_prior_evidence(tmp_pat
 
 def test_run_requires_output_and_never_collects_for_nonempty_destination(tmp_path, monkeypatch):
     import irsnapshot.investigation as investigation
-    monkeypatch.setattr(investigation, 'collect_snapshot', lambda: pytest.fail('invalid destination collected'))
+    monkeypatch.setattr(investigation, 'collect_snapshot', lambda **options: pytest.fail('invalid destination collected'))
     assert runner.invoke(app, ['run']).exit_code == 2
     (tmp_path / 'notes.txt').write_text('keep')
     result = runner.invoke(app, ['run', '--output', str(tmp_path)])
@@ -150,7 +150,7 @@ def test_run_incomplete_analysis_publishes_partial_report(tmp_path, monkeypatch)
     import irsnapshot.investigation as investigation
     from irsnapshot.analyzers.engine import analyze_snapshot
     from irsnapshot.models import AnalysisIssue
-    monkeypatch.setattr(investigation, 'collect_snapshot', lambda: load_snapshot(ROOT / 'samples/benign.snapshot.json'))
+    monkeypatch.setattr(investigation, 'collect_snapshot', lambda **options: load_snapshot(ROOT / 'samples/benign.snapshot.json'))
     def incomplete(snapshot):
         analysis = analyze_snapshot(snapshot)
         analysis.complete = False
@@ -168,7 +168,7 @@ def test_run_incomplete_analysis_publishes_partial_report(tmp_path, monkeypatch)
 def test_run_cleanup_failure_reports_preserved_snapshot_without_raw_exception(tmp_path, monkeypatch, denied):
     import irsnapshot.investigation as investigation
     snapshot = load_snapshot(ROOT / 'samples/benign.snapshot.json')
-    monkeypatch.setattr(investigation, 'collect_snapshot', lambda: snapshot)
+    monkeypatch.setattr(investigation, 'collect_snapshot', lambda **options: snapshot)
     output = tmp_path / 'capture\x7f'
     output.mkdir()
     for name in ['snapshot.json', 'analysis.json', 'report.html', 'notes.txt']:
@@ -217,7 +217,7 @@ def test_collect_confirms_saved_snapshot_when_stdout_lacks_characters(tmp_path, 
     import irsnapshot.cli as cli
     snapshot = load_snapshot(ROOT / 'samples/benign.snapshot.json')
     snapshot.system.collector_username = 'LAB\\实验'
-    monkeypatch.setattr(cli, 'collect_snapshot', lambda: snapshot)
+    monkeypatch.setattr(cli, 'collect_snapshot', lambda **options: snapshot)
     output = tmp_path / '实验.json'
     result = CliRunner(charset='cp1252').invoke(app, ['collect', '--output', str(output)])
     assert result.exit_code == 0, result.exception

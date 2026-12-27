@@ -2,6 +2,10 @@
 
 IRSnapshot is a Python command-line tool that collects a Windows triage snapshot and turns it into findings an analyst can trace back to the captured evidence.
 
+![A finding in the HTML report: an encoded PowerShell command with its ATT&CK technique, three things to check next, and the decoded text](docs/images/decoded-command.png)
+
+*One of the 13 findings in the sample report. The data is invented.*
+
 - Collects seven sources: system details, processes, network connections, users, services, scheduled tasks and persistence. A source it could not read is marked as such, so it doesn't pass for an empty one.
 - Thirteen fixed rules show the original evidence behind each finding and what to check next. Findings are tagged with MITRE ATT&CK techniques where one fits (11 of 13 rules).
 - For running processes, the text behind PowerShell's `-EncodedCommand` is decoded for reading. It is never run.
@@ -71,18 +75,18 @@ Collection is read-only and never asks for elevation. It reads the machine-wide 
 
 ## Download
 
-The latest release is [v1.0.0](https://github.com/christophervalle85/IRSnapshot/releases/tag/v1.0.0): a wheel, a source archive and a sample-report demo. Verify downloads with the supplied `SHA256SUMS.txt`. Decoded PowerShell, ATT&CK tags and next steps are not in 1.0.0; install from source to get them.
+The latest release is [v1.1.0](https://github.com/christophervalle85/IRSnapshot/releases/tag/v1.1.0): a wheel, a source archive and a sample-report demo. Verify downloads with the supplied `SHA256SUMS.txt`.
 
 To install the downloaded wheel with Python 3.12 or newer:
 
 ```powershell
-py -3.12 -m pip install .\irsnapshot-1.0.0-py3-none-any.whl
+py -3.12 -m pip install .\irsnapshot-1.1.0-py3-none-any.whl
 irsnapshot --version
 ```
 
 The wheel contains the application and HTML template. The source archive also has tests, documentation, examples and synthetic snapshots. Neither contains real endpoint captures.
 
-You can also browse the [sample reports](portfolio-demo/README.md) or download the [demo ZIP](portfolio-demo.zip), both generated with 1.0.0. The HTML files open without installing Python.
+You can also browse the [sample reports](portfolio-demo/README.md) or download the [demo ZIP](portfolio-demo.zip), both generated with 1.1.0. The HTML files open without installing Python.
 
 ## Development
 

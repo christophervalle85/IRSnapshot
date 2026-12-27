@@ -16,9 +16,9 @@ I built IRSnapshot around a saved Windows triage snapshot so I could separate co
 
 ## Example investigation
 
-The [demo directory](../portfolio-demo/README.md) contains ready-to-open reports and their original synthetic snapshots. The committed demo reports were generated with version 1.0.0, so they have no decoded commands, ATT&CK tags or next steps. Generate a report from the checkout, as shown below, to see those. After downloading or cloning the repository:
+The [demo directory](../portfolio-demo/README.md) contains ready-to-open reports and their original synthetic snapshots. After downloading or cloning the repository:
 
-1. Open `portfolio-demo/review.html`. Inspect a finding's rule, evidence, explanation, and process context. This sample produces 13 findings, one per rule.
+1. Open `portfolio-demo/review.html`. Inspect a finding's rule, evidence, explanation, and process context. This sample produces 13 findings, one per rule. The IRS-P001 finding shows the decoded text of an encoded PowerShell command.
 2. Open `portfolio-demo/partial.html`. Review the 11 retained findings alongside failed collection sources. Partial coverage remains visible throughout the report.
 3. Open `portfolio-demo/benign.html`. It produces no findings; that result applies only to the available evidence and implemented rules.
 
@@ -36,19 +36,19 @@ Use a new output path, or explicitly pass `--overwrite` to replace an existing r
 
 ## Validation status
 
-These results are for version 1.0.0. Validation of 1.1.0 is pending.
+These results are for version 1.1.0.
 
 | Area | Recorded result |
 |---|---|
-| Portable behavior | 562 tests passed on the documented macOS and Windows Server environments. |
+| Portable behavior | 716 tests passed on macOS. On Windows Server, 714 passed and 2 were skipped because they need setuptools. |
 | Installed Windows commands | Clean-wheel installation and 3 live tests passed per Python version, including all four commands. |
-| Native Windows environment | Elevated Windows Server 2025 x64; Python 3.12.10 and 3.15.0. |
+| Native Windows environment | Elevated Windows Server 2025 x64; Python 3.12.10 and 3.15.3. |
 | Synthetic reports | Benign/review/partial samples produce 0/13/11 findings. |
 | Windows 10/11 x64 desktop sessions | Ordinary and elevated desktop sessions are deferred and remain unverified. |
 
-Native execution exposed a LocalAccounts module-import defect. A failing regression established the cause before correction; the final Windows matrix passed after the query switched to the trusted absolute module directory. In those reported CLI captures, system, network, users, services, scheduled tasks, and persistence succeeded. Four process-access denials remained explicitly partial.
+During 1.0.0 validation, native execution exposed a LocalAccounts module-import defect. A failing regression established the cause before correction; the final Windows matrix passed after the query switched to the trusted absolute module directory. In those reported CLI captures, system, network, users, services, scheduled tasks, and persistence succeeded. Four process-access denials remained explicitly partial.
 
-The [verification record](testing.md) contains exact environments, source revisions, and test results. Version 1.0.0 completes the application feature set and M6 release packaging. The [release verification record](release-validation.md) distinguishes the tested Windows Server environment from deferred Windows 10/11 desktop validation. Ongoing work is tracked in [repository issues](https://github.com/christophervalle85/IRSnapshot/issues).
+The [verification record](testing.md) contains exact environments, source revisions, and test results. Version 1.0.0 completed the four-command workflow and its release packaging. The [release verification record](release-validation.md) distinguishes the tested Windows Server environment from deferred Windows 10/11 desktop validation. Ongoing work is tracked in [repository issues](https://github.com/christophervalle85/IRSnapshot/issues).
 
 ## Interpretation limits
 

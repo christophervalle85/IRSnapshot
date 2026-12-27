@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 — Unreleased
+## 1.1.0 — 2026-12-26
 
 - Add the decoded text of PowerShell `-EncodedCommand` values for running processes to IRS-P001 findings, limited to 32,767 characters per value and 1,000,000 encoded characters per report. The text is shown, never run.
 - Add MITRE ATT&CK tags to 11 of the 13 rules and "what to check next" steps to all 13, in console, JSON and HTML reports.

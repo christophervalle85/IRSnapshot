@@ -1,5 +1,7 @@
 {% macro coverage_hint(source) -%}Source status: <strong>{{ coverage[source].status.value }}</strong>. <a href="#coverage-{{ source }}">Review {{ source }} coverage and limits</a>.{%- endmacro %}
 {%- macro source_links(idents) -%}{% for ident in idents %}<a href="#artifact-{{ ident }}">{{ source_labels[ident] }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{%- endmacro %}
+{%- macro artifact_links(idents) -%}{% for ident in idents %}<a href="#artifact-{{ ident }}">{{ ident }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{%- endmacro %}
+{%- macro process_links(idents) -%}{% for ident in idents %}<a href="#artifact-{{ ident }}">{{ processes[ident].name or 'unknown' }} (PID {{ processes[ident].pid }})</a>{% if not loop.last %}, {% endif %}{% endfor %}{%- endmacro %}
 {%- macro file_entry(file) -%}<article class="file"><h4><code>{{ file.path }}</code></h4><dl>{% if file.opened_path is not none %}<dt>Opened path</dt><dd><code>{{ file.opened_path }}</code></dd>{% endif %}
 {% if file.sha256 is not none %}<dt>SHA-256</dt><dd><code>{{ file.sha256 }}</code></dd>{% endif %}{% if file.size is not none %}<dt>Size</dt><dd>{{ file.size|size }}</dd>{% endif %}
 <dt>Sources</dt><dd>{{ source_links(file.source_artifact_ids[:shown_sources]) }}{% if file.source_artifact_ids|length > shown_sources %}<details><summary>{{ file.source_artifact_ids|length - shown_sources }} more sources</summary>{{ source_links(file.source_artifact_ids[shown_sources:]) }}</details>{% endif %}</dd>
@@ -53,6 +55,7 @@ article h3 { margin:.6rem 0; } h4 { overflow-wrap:anywhere; } .file h4 { margin:
 <h2>Summary and collection coverage</h2>
 <p><span class="status {{ outcome }}">{{ {'partial': 'Partial investigation', 'limited': 'Finished, some checks not run', 'complete': 'Investigation complete'}[outcome] }}</span> · Analysis: <strong>{{ 'Complete' if analysis.complete else 'Incomplete' }}</strong></p>
 <p>{{ file_coverage }} <a href="#files">Review files</a>.</p>
+<p>{{ malware_list_line }}</p>
 <p>Findings are review priorities from supported rules, not verdicts. Associations do not inherit severity.</p>
 <div class="counts">{% for label,count in counts %}<div><strong>{{ count }}</strong>{{ label }} findings</div>{% endfor %}</div>
 {% if not findings %}<p class="note">No findings. This is not malware clearance: only supported rules and available evidence were evaluated. A clean result does not prove a clean host.</p>{% endif %}
@@ -76,11 +79,14 @@ article h3 { margin:.6rem 0; } h4 { overflow-wrap:anywhere; } .file h4 { margin:
 {% for evidence in finding.evidence if evidence.field == 'decoded_command' %}<h4>Decoded command</h4><p class="note">{% if evidence.value is string %}<strong>Do not paste into PowerShell.</strong> {% endif %}{{ evidence.explanation }}</p>
 {% if evidence.value is string %}<pre>
 {{ evidence.value|visible_lines }}</pre>{% endif %}{% endfor %}
-<p>Artifacts: {% for ident in finding.artifact_ids %}<a href="#artifact-{{ ident }}">{{ ident }}</a>{% if not loop.last %}, {% endif %}{% endfor %} · PIDs: {{ finding.pids|join(', ') or 'none' }}</p>
-{% for evidence in finding.evidence if evidence.field != 'decoded_command' %}<details><summary>Evidence · {{ evidence.field }}</summary><p>{{ evidence.explanation }}</p><p>Artifact: <code>{{ evidence.artifact_id }}</code></p><pre>{{ evidence.value|evidence_json }}</pre></details>{% endfor %}
+{% set found_files = finding_files[finding.finding_id] %}{% for file in found_files[:shown_sources] %}{{ file_entry(file) }}{% endfor %}
+{% if found_files|length > shown_sources %}<details><summary>{{ found_files|length - shown_sources }} more files</summary>{% for file in found_files[shown_sources:] %}{{ file_entry(file) }}{% endfor %}</details>{% endif %}
+<p>Artifacts: {{ artifact_links(finding.artifact_ids[:shown_references]) }} · PIDs: {{ finding.pids[:shown_references]|join(', ') or 'none' }}{% if finding.pids|length > shown_references %} and {{ finding.pids|length - shown_references }} more{% endif %}</p>
+{% if finding.artifact_ids|length > shown_references %}<details><summary>{{ finding.artifact_ids|length - shown_references }} more artifacts</summary><p>{{ artifact_links(finding.artifact_ids[shown_references:]) }}</p></details>{% endif %}
+{% for evidence in finding.evidence if evidence.field != 'decoded_command' and evidence.artifact_id not in files_by_id %}<details><summary>Evidence · {{ evidence.field }}</summary><p>{{ evidence.explanation }}</p><p>Artifact: <code>{{ evidence.artifact_id }}</code></p><pre>{{ evidence.value|evidence_json }}</pre></details>{% endfor %}
 {% set context = contexts.get(finding.finding_id) %}{% if context %}<h4>Correlation context</h4><p class="muted">Associations only; not additional findings or proof of historical ownership.</p><dl>
-{% for label,ids in [('Processes',context.process_ids),('Ancestors',context.ancestor_ids),('Immediate children',context.child_ids)] %}<dt>{{ label }}</dt><dd>{% for ident in ids %}<a href="#artifact-{{ ident }}">{{ processes[ident].name or 'unknown' }} (PID {{ processes[ident].pid }})</a>{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}</dd>{% endfor %}
-<dt>Connections</dt><dd>{% for ident in context.connection_ids %}<a href="#artifact-{{ ident }}">{{ ident }}</a>{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}</dd></dl>{% endif %}
+{% for label,ids in [('Processes',context.process_ids),('Ancestors',context.ancestor_ids),('Immediate children',context.child_ids)] %}<dt>{{ label }}</dt><dd>{{ process_links(ids[:shown_references]) or 'none' }}{% if ids|length > shown_references %}<details><summary>{{ ids|length - shown_references }} more processes</summary><p>{{ process_links(ids[shown_references:]) }}</p></details>{% endif %}</dd>{% endfor %}
+<dt>Connections</dt><dd>{{ artifact_links(context.connection_ids[:shown_references]) or 'none' }}{% if context.connection_ids|length > shown_references %}<details><summary>{{ context.connection_ids|length - shown_references }} more connections</summary><p>{{ artifact_links(context.connection_ids[shown_references:]) }}</p></details>{% endif %}</dd></dl>{% endif %}
 </article>{% else %}<p>No findings. Review coverage and limitations before concluding an investigation.</p>{% endfor %}
 </section>
 <section id="ancestry"><h2>Process ancestry</h2><p>Reported PPIDs and creation times inform parent links. Unverified, missing, newer-parent and cycle-broken links retain uncertainty. The flat traversal is labelled by depth; associations do not transfer suspicion.</p>
@@ -101,6 +107,9 @@ article h3 { margin:.6rem 0; } h4 { overflow-wrap:anywhere; } .file h4 { margin:
 {% for name,source,items in [('Persistence entries','persistence',snapshot.persistence),('Services','services',snapshot.services),('Scheduled tasks','scheduled_tasks',snapshot.scheduled_tasks)] %}<details><summary>Complete {{ name|lower }} inventory · {{ items|length }} items</summary>{% for item in items %}<h4>{{ item.entry_name if name == 'Persistence entries' else item.name }}</h4><pre>{{ item.model_dump(mode='json')|evidence_json }}</pre>{% else %}<p>No {{ name|lower }} captured. {{ coverage_hint(source) }}</p>{% endfor %}</details>{% endfor %}
 </section>
 <section id="files"><h2>Files</h2>
+{% if analysis.malware_list and analysis.malware_list.list_sha256 is not none %}{% set listed = analysis.malware_list %}<h3>Known-malware list</h3><p>{{ malware_list_line }}</p>
+<dl><dt>List file name</dt><dd><code>{{ listed.list_name }}</code></dd><dt>List SHA-256</dt><dd><code>{{ listed.list_sha256 }}</code></dd><dt>Lines used</dt><dd>{{ '{:,}'.format(listed.rows_accepted) }}</dd><dt>Lines not used</dt><dd>{{ '{:,}'.format(listed.rows_rejected) }}</dd></dl><p>{{ list_note }}</p>
+<h3>File check</h3>{% endif %}
 {% if files_unchecked %}<p class="note">{{ files_unchecked }}</p>{% if 'files' in coverage %}<p>{{ coverage_hint('files') }}</p>{% endif %}
 {% else %}<p>{{ file_coverage }}</p><p>{{ files_note }}</p><p>{{ coverage_hint('files') }}</p>
 <h3>Files read</h3>{% if read_files %}<details><summary>Complete list of files read · {{ read_files|length }} {{ 'item' if read_files|length == 1 else 'items' }}</summary>{% for file in read_files %}{{ file_entry(file) }}{% endfor %}</details>{% else %}<p>No files were read.</p>{% endif %}

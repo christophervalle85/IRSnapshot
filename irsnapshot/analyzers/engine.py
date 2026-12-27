@@ -8,21 +8,24 @@ from irsnapshot.analyzers.network import correlate_network
 from irsnapshot.analyzers.process_tree import build_process_tree
 from irsnapshot.correlation.relationships import correlate_findings
 from irsnapshot.correlation.timeline import build_timeline
+from irsnapshot.malware_list import MalwareList
 from irsnapshot.models import (
-    AnalysisIssue, AnalysisResult, Finding, InvestigationReport, SystemSnapshot, summarize_files,
+    MALWARE_LIST_RULE, AnalysisIssue, AnalysisResult, Finding, InvestigationReport, MalwareListCheck,
+    SystemSnapshot, summarize_files,
 )
 from irsnapshot.rules import DEFAULT_RULES
 from irsnapshot.rules.base import AnalysisContext, Rule, finding_id
 from irsnapshot.severity import Severity
 
-RULESET_VERSION = '1.1.0'
+RULESET_VERSION = '1.2.0'
 
 
 class AnalysisError(RuntimeError):
     """A structural analysis component failed; no report can be claimed complete."""
 
 
-def analyze_snapshot(snapshot: SystemSnapshot, rules: Sequence[Rule] = DEFAULT_RULES) -> AnalysisResult:
+def analyze_snapshot(snapshot: SystemSnapshot, rules: Sequence[Rule] = DEFAULT_RULES,
+                     malware_list: MalwareList | None = None) -> AnalysisResult:
     """Analyze a revalidated copy; collection coverage is independent of success.
 
     Each evaluator receives a private deep copy. Exceptions and malformed findings
@@ -34,6 +37,8 @@ def analyze_snapshot(snapshot: SystemSnapshot, rules: Sequence[Rule] = DEFAULT_R
     identifiers = [getattr(rule, 'rule_id', None) for rule in rules]
     if any(identifiers.count(ident) > 1 for ident in identifiers if isinstance(ident, str)):
         raise ValueError('Duplicate rule IDs are invalid configuration')
+    if malware_list is not None and MALWARE_LIST_RULE not in identifiers:
+        raise ValueError('A known-malware list needs the rule that reports its matches')
     component = 'process tree'
     try:
         tree = build_process_tree(snapshot.processes)
@@ -41,9 +46,11 @@ def analyze_snapshot(snapshot: SystemSnapshot, rules: Sequence[Rule] = DEFAULT_R
         links = correlate_network(snapshot)
         component = 'timeline'
         timeline = build_timeline(snapshot)
+        component = 'known-malware list'
+        malware_check, listed_hashes = _compare_files(snapshot, malware_list)
     except Exception as exc:
         raise AnalysisError(f'{component} failed ({type(exc).__name__})') from exc
-    context = AnalysisContext(snapshot=snapshot, tree=tree, network_links=links)
+    context = AnalysisContext(snapshot=snapshot, tree=tree, network_links=links, listed_hashes=listed_hashes)
     findings: list[Finding] = []
     issues: list[AnalysisIssue] = []
     known_ids = {artifact.artifact_id for artifact in snapshot.artifacts()}
@@ -73,11 +80,23 @@ def analyze_snapshot(snapshot: SystemSnapshot, rules: Sequence[Rule] = DEFAULT_R
             snapshot_id=snapshot.snapshot_id, ruleset_version=RULESET_VERSION,
             complete=not issues, findings=findings, process_tree=tree, network_links=links,
             finding_context=contexts, timeline=timeline, issues=issues,
-            file_check=summarize_files(snapshot),
+            file_check=summarize_files(snapshot), malware_list=malware_check,
         )
         return InvestigationReport(snapshot=snapshot, analysis=analysis).analysis
     except Exception as exc:
         raise AnalysisError(f'{component} failed ({type(exc).__name__})') from exc
+
+
+def _compare_files(snapshot: SystemSnapshot,
+                   malware_list: MalwareList | None) -> tuple[MalwareListCheck, frozenset[str]]:
+    if malware_list is None:
+        return MalwareListCheck(state='not_supplied'), frozenset()
+    hashes = [item.sha256 for item in snapshot.files or [] if item.sha256 is not None]
+    listed = malware_list.find(hashes)
+    return MalwareListCheck(
+        state='checked' if hashes else 'not_compared', list_name=malware_list.name,
+        list_sha256=malware_list.sha256, rows_accepted=malware_list.accepted, rows_rejected=malware_list.rejected,
+        files_compared=len(hashes), files_matched=sum(value in listed for value in hashes)), listed
 
 
 def _validate_rule(rule: Rule) -> None:

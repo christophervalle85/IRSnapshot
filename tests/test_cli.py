@@ -140,7 +140,7 @@ def test_cli_incomplete_analysis_fatal_and_interrupt(monkeypatch):
     import irsnapshot.cli as cli
     from irsnapshot.models import AnalysisIssue
     from irsnapshot.analyzers.engine import analyze_snapshot, AnalysisError
-    def incomplete(snapshot):
+    def incomplete(snapshot, **options):
         result = analyze_snapshot(snapshot)
         result.complete = False
         result.issues = [AnalysisIssue(component='rule', rule_id='X001', message='Synthetic failure')]
@@ -148,10 +148,10 @@ def test_cli_incomplete_analysis_fatal_and_interrupt(monkeypatch):
     arguments = ['analyze', str(PROJECT_ROOT / 'samples/benign.snapshot.json')]
     monkeypatch.setattr(cli, 'analyze_snapshot', incomplete)
     assert runner.invoke(app, arguments).exit_code == 3
-    def fatal(snapshot): raise AnalysisError('Synthetic failure')
+    def fatal(snapshot, **options): raise AnalysisError('Synthetic failure')
     monkeypatch.setattr(cli, 'analyze_snapshot', fatal)
     assert runner.invoke(app, arguments).exit_code == 1
-    def interrupt(snapshot): raise KeyboardInterrupt()
+    def interrupt(snapshot, **options): raise KeyboardInterrupt()
     monkeypatch.setattr(cli, 'analyze_snapshot', interrupt)
     assert runner.invoke(app, arguments).exit_code == 130
 

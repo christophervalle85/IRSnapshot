@@ -8,8 +8,9 @@ import re
 from jinja2 import Environment, StrictUndefined
 
 from irsnapshot.models import InvestigationReport
-from irsnapshot.reporting.coverage import (FILES_NOTE, REASON_TEXT, SHOWN_SOURCES, coverage_text, launcher_note,
-                                           nothing_unread_text, report_outcome, size_text, source_label, unchecked_text)
+from irsnapshot.reporting.coverage import (FILES_NOTE, LIST_NOTE, REASON_TEXT, SHOWN_REFERENCES, SHOWN_SOURCES,
+                                           coverage_text, launcher_note, malware_list_text, nothing_unread_text,
+                                           report_outcome, size_text, source_label, unchecked_text)
 from irsnapshot.reporting.json_report import MAX_REPORT_BYTES
 from irsnapshot.reporting.process_tree import escape_hidden, safe_text
 from irsnapshot.severity import Severity
@@ -65,6 +66,7 @@ def render_html(report: InvestigationReport) -> str:
     # The reasons that leave the check incomplete come last in REASON_TEXT, so they are shown first.
     unread_files = [(reason, items) for reason in reversed(REASON_TEXT)
                     if (items := [item for item in snapshot.files or [] if item.reason == reason])]
+    files_by_id = {item.artifact_id: item for item in snapshot.files or []}
     files_by_source = {}
     for item in snapshot.files or []:
         for ident in item.source_artifact_ids:
@@ -85,6 +87,10 @@ def render_html(report: InvestigationReport) -> str:
         raw_groups=raw_groups, coverage={run.collector.value: run for run in snapshot.collector_runs},
         file_coverage=coverage_text(analysis.file_check), files_unchecked=unchecked_text(analysis.file_check),
         files_note=FILES_NOTE, nothing_unread=nothing_unread_text, read_files=read_files, unread_files=unread_files, files_by_source=files_by_source,
+        malware_list_line=malware_list_text(analysis), list_note=LIST_NOTE, shown_references=SHOWN_REFERENCES,
+        files_by_id=files_by_id, finding_files={
+            finding.finding_id: [files_by_id[ident] for ident in finding.artifact_ids if ident in files_by_id]
+            for finding in findings},
         reason_text=REASON_TEXT, launcher_note=launcher_note, shown_sources=SHOWN_SOURCES,
         source_labels={item.artifact_id: source_label(item) for item in [*snapshot.processes, *snapshot.persistence]},
     )

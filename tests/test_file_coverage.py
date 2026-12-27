@@ -1,4 +1,5 @@
 """File evidence from the model through storage, analysis, wording and commands."""
+from dataclasses import replace
 import json
 from pathlib import Path
 import re
@@ -14,7 +15,7 @@ from irsnapshot.cli import app
 from irsnapshot.models import (INCOMPLETE_FILE_REASONS, AnalysisIssue, FileArtifact, FileCheckSummary,
                                FileReason, InvestigationReport, SystemSnapshot, summarize_files)
 from irsnapshot.reporting.coverage import (FILE_CHECK_WARNING, LAUNCHER_NOTE, REASON_TEXT, coverage_text,
-                                           launcher_note, report_outcome)
+                                           launcher_note, malware_list_text, report_outcome)
 from irsnapshot.storage import SnapshotValidationError, load_snapshot, write_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,9 +55,9 @@ def sources_of(data):
     return [item['artifact_id'] for name in ('processes', 'persistence') for item in data[name]]
 
 
-def report_for(data):
+def report_for(data, malware_list=None):
     snapshot = SystemSnapshot.model_validate(data)
-    return InvestigationReport(snapshot=snapshot, analysis=analyze_snapshot(snapshot))
+    return InvestigationReport(snapshot=snapshot, analysis=analyze_snapshot(snapshot, malware_list=malware_list))
 
 
 @pytest.mark.parametrize('change', [
@@ -173,7 +174,7 @@ def test_analysis_schema_versions_and_file_summary_agree(data):
     InvestigationReport.model_validate(report)
     for version in ('1.0', '1.1'):
         analysis = {**report['analysis'], 'schema_version': version}
-        del analysis['file_check']
+        del analysis['file_check'], analysis['malware_list']
         with pytest.raises(ValidationError, match='requires a file check summary'):
             InvestigationReport.model_validate({**report, 'analysis': analysis})
     for change in (dict(file_check=None), dict(schema_version='1.1'), dict(file_check={'state': 'not_captured'}),
@@ -204,10 +205,11 @@ def test_file_summary_must_match_the_run_and_the_reasons(data):
 def test_older_analysis_reports_still_validate_and_stay_without_a_summary(snapshot_data, version):
     report = report_for(snapshot_data).model_dump(mode='json')
     report['analysis']['schema_version'] = version
-    del report['analysis']['file_check']
+    del report['analysis']['file_check'], report['analysis']['malware_list']
     loaded = InvestigationReport.model_validate_json(json.dumps(report))
     assert loaded.model_dump(mode='json') == report
     assert coverage_text(loaded.analysis.file_check) == 'Files: this snapshot was made before file checks existed.'
+    assert malware_list_text(loaded.analysis) == 'Known-malware list: this analysis was made before the check existed.'
     assert report_outcome(loaded) == 'limited'
 
 
@@ -246,20 +248,23 @@ def test_every_reason_says_the_file_was_not_read(reason):
     assert not re.search(r'clean|safe|trusted|no malware|\bok\b', words, re.IGNORECASE)
 
 
-def test_outcome_is_only_complete_when_every_file_was_read(data, snapshot_data):
+def test_outcome_is_only_complete_when_every_file_was_read_and_compared(data, snapshot_data, other_list):
+    def outcome(data, malware_list=other_list): return report_outcome(report_for(data, malware_list))
     sources = sources_of(data)
-    assert report_outcome(report_for(data)) == 'complete'
-    assert report_outcome(report_for(snapshot_data)) == 'limited'
-    assert report_outcome(report_for(with_files(data, []))) == 'limited'
-    assert report_outcome(report_for(with_files(data, [file_record(9001, sources[:1])]))) == 'limited'
+    assert outcome(data) == 'complete'
+    assert outcome(data, None) == 'limited'
+    assert outcome(data, replace(other_list, rejected=1)) == 'limited'
+    assert outcome(snapshot_data) == 'limited'
+    assert outcome(with_files(data, [])) == 'limited'
+    assert outcome(with_files(data, [file_record(9001, sources[:1])])) == 'limited'
     for reason in REASONS:
         files = [file_record(9001, sources), not_read(9002, sources[:1], reason)]
         incomplete = reason in INCOMPLETE_FILE_REASONS
-        report = report_for(with_files(data, files, *(('partial', ['x']) if incomplete else ())))
-        assert report_outcome(report) == ('partial' if incomplete else 'limited')
-    assert report_outcome(report_for(with_files(data, [], 'skipped', ['x']))) == 'partial'
-    assert report_outcome(report_for(with_files(data, [file_record(9001, sources)], 'partial', ['x']))) == 'partial'
-    report = report_for(data)
+        given = with_files(data, files, *(('partial', ['x']) if incomplete else ()))
+        assert outcome(given) == ('partial' if incomplete else 'limited')
+    assert outcome(with_files(data, [], 'skipped', ['x'])) == 'partial'
+    assert outcome(with_files(data, [file_record(9001, sources)], 'partial', ['x'])) == 'partial'
+    report = report_for(data, other_list)
     report.analysis.complete = False
     report.analysis.issues = [AnalysisIssue(component='rule', message='x')]
     assert report_outcome(report) == 'partial'
@@ -300,7 +305,7 @@ def test_warning_is_shown_before_collection_unless_files_are_skipped(data, tmp_p
     assert shown == [[] if skip else [FILE_CHECK_WARNING]]
     assert ('Files: not checked, skipped by request.' if skip else 'Files: 1 read, 0 not read.') in result.output
     if command == 'run':
-        assert ('partial investigation' if skip else 'complete investigation') in result.output
+        assert ('partial investigation' if skip else 'finished, some checks not run') in result.output
 
 
 def test_offline_commands_accept_file_evidence_and_never_show_the_warning(data, tmp_path):

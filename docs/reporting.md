@@ -101,7 +101,7 @@ Inspect `irsnapshot.log` and coverage records to understand what succeeded. Thes
 | `1` | Fatal I/O, platform, or runtime failure; inspect available outputs/log |
 | `2` | Usage, snapshot validation, or schema failure |
 | `3` | Output completed with partial/failed/skipped collection or incomplete analysis |
-| `130` | Interrupted; already-published evidence remains |
+| `130` | Interrupted; already-published evidence remains. Ctrl+C during the file check gives `3` instead, see [file fingerprints](collection.md#file-fingerprints) |
 
 Findings alone do not change a successful exit code. The review sample produces thirteen findings and exit 0. The partial sample produces eleven findings and exit 3 because its evidence coverage is incomplete.
 

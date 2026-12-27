@@ -2,7 +2,8 @@
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 import hashlib
-from threading import Event
+import signal
+from threading import Event, Thread
 import time
 from uuid import UUID
 
@@ -37,11 +38,11 @@ class Windows:
         return answer(stop) if callable(answer) else answer
 
 
-def run(processes=(), persistence=(), tasks=(), windows=None, limits=None):
+def run(processes=(), persistence=(), tasks=(), windows=None, limits=None, on_stop=None):
     ticks = iter(range(10 ** 6))
     context = CollectionContext(clock=lambda: NOW + timedelta(milliseconds=next(ticks)),
                                 windows=windows or Windows(), path_context=PATHS)
-    result = collect(context, list(processes), list(persistence), list(tasks), limits or FileLimits())
+    result = collect(context, list(processes), list(persistence), list(tasks), limits or FileLimits(), on_stop)
     reached = {source for item in result.items for source in item.source_artifact_ids}
     if len(result.items) < (limits or FileLimits()).files:
         assert reached == {item.artifact_id for item in [*processes, *persistence]}
@@ -246,7 +247,7 @@ def test_final_path_is_kept_only_when_it_differs():
 @pytest.mark.parametrize('reason,category', [
     ('too_large', 'unavailable'), ('access_denied', 'access_denied'), ('in_use', 'unavailable'),
     ('read_error', 'unavailable'), ('blocked_by_antivirus', 'unavailable'), ('changed', 'unavailable'),
-    ('timed_out', 'timeout'), ('time_limit', 'timeout'),
+    ('timed_out', 'timeout'), ('time_limit', 'timeout'), ('stopped', 'unavailable'),
 ])
 def test_failed_reads_make_the_run_partial_with_one_issue_per_reason(reason, category):
     paths = ['C:\\a.exe', 'C:\\b.exe']
@@ -328,7 +329,7 @@ def waits(monkeypatch):
         def __init__(self): self.now, self.given = 0.0, []
         def monotonic(self): return self.now
     clock = Clock()
-    def read(windows, path, max_bytes, seconds):
+    def read(windows, path, max_bytes, seconds, stop_requested):
         clock.given.append(seconds)
         if 'stuck' not in path:
             return FileReading(size=1, sha256=DIGEST, final_path=path)
@@ -367,6 +368,92 @@ def test_interrupt_leaves_a_hung_read_at_once(monkeypatch):
         run([process(1, 'C:\\a.exe')], windows=Windows({'C:\\a.exe': hung}))
     assert hung.stop.is_set()
     hung.release.set()
+
+
+def press_ctrl_c(answer=None):
+    """A read during which Ctrl+C is pressed. Without an answer it then hangs."""
+    def read(stop):
+        signal.raise_signal(signal.SIGINT)
+        return answer or Hung()(stop)
+    return read
+
+
+def test_first_ctrl_c_stops_reading_and_keeps_the_results(usual_ctrl_c):
+    calls = []
+    windows = Windows({'C:\\b.exe': press_ctrl_c()})
+    started = time.monotonic()
+    result = run([process(1, 'C:\\a.exe'), process(2, 'C:\\b.exe'), process(3, 'C:\\c.exe'), process(4, None)],
+                 windows=windows, on_stop=lambda: calls.append(1))
+    assert time.monotonic() - started < 5
+    assert windows.opened == ['C:\\a.exe', 'C:\\b.exe']
+    assert [item.reason for item in result.items] == [None, 'stopped', 'stopped', 'no_path']
+    assert result.items[0].sha256 == DIGEST
+    assert result.run.status == CollectionStatus.PARTIAL
+    assert [issue.message for issue in result.run.issues] == [
+        '2 files not read: the file check was stopped with Ctrl+C.']
+    assert calls == [1]
+    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
+
+
+def test_ctrl_c_keeps_a_file_that_was_already_read(usual_ctrl_c):
+    done = FileReading(size=4, sha256=DIGEST, final_path='C:\\a.exe')
+    result = run([process(1, 'C:\\a.exe'), process(2, 'C:\\b.exe')], windows=Windows({'C:\\a.exe': press_ctrl_c(done)}))
+    assert result.items[1].reason == 'stopped'
+    assert result.items[0].reason in (None, 'stopped')
+
+
+def test_second_ctrl_c_interrupts_as_usual(usual_ctrl_c):
+    reached = []
+    def press_again():
+        reached.append(1)
+        signal.raise_signal(signal.SIGINT)
+    with pytest.raises(KeyboardInterrupt):
+        run([process(1, 'C:\\a.exe')], windows=Windows({'C:\\a.exe': press_ctrl_c()}), on_stop=press_again)
+    assert reached == [1]
+    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
+
+
+def test_ctrl_c_works_as_usual_after_the_files_are_read(usual_ctrl_c):
+    assert run([process(1, 'C:\\a.exe')]).run.status == CollectionStatus.OK
+    with pytest.raises(KeyboardInterrupt):
+        signal.raise_signal(signal.SIGINT)
+
+
+def test_ctrl_c_with_nothing_left_to_stop_still_gets_an_answer(usual_ctrl_c):
+    calls = []
+    context = CollectionContext(windows=Windows(), path_context=PATHS)
+    context.clock = lambda: (signal.raise_signal(signal.SIGINT) if not calls and signal.getsignal(
+        signal.SIGINT) is not signal.default_int_handler else None, NOW)[1]
+    result = collect(context, [process(1, None)], [], [], on_stop=lambda: calls.append(1))
+    assert calls == [1]
+    assert [item.reason for item in result.items] == ['no_path'] and result.run.status == CollectionStatus.OK
+
+
+def test_stop_message_that_cannot_be_shown_loses_nothing(usual_ctrl_c, caplog):
+    def broken():
+        raise BrokenPipeError('gone')
+    result = run([process(1, 'C:\\a.exe'), process(2, 'C:\\b.exe')],
+                 windows=Windows({'C:\\b.exe': press_ctrl_c()}), on_stop=broken)
+    assert [item.reason for item in result.items] == [None, 'stopped']
+    assert 'BrokenPipeError' in caplog.text
+
+
+def test_another_ctrl_c_handler_is_left_alone(usual_ctrl_c):
+    pressed = []
+    handler = lambda *_: pressed.append(1)
+    signal.signal(signal.SIGINT, handler)
+    done = FileReading(size=4, sha256=DIGEST, final_path='C:\\a.exe')
+    result = run([process(1, 'C:\\a.exe')], windows=Windows({'C:\\a.exe': press_ctrl_c(done)}))
+    assert signal.getsignal(signal.SIGINT) is handler
+    assert pressed == [1] and result.run.status == CollectionStatus.OK
+
+
+def test_files_are_read_outside_the_main_thread_too():
+    results = []
+    thread = Thread(target=lambda: results.append(run([process(1, 'C:\\a.exe')])))
+    thread.start()
+    thread.join(20)
+    assert results[0].run.status == CollectionStatus.OK
 
 
 def test_count_limit_reports_how_many_files_were_left_out():

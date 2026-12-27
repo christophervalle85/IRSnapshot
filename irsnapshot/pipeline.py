@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import traceback
+from collections.abc import Callable
 from datetime import datetime
 from uuid import UUID
 
@@ -175,10 +176,12 @@ def _without_oversized_files(snapshot: SystemSnapshot) -> SystemSnapshot:
         "files": [], "collector_runs": [failed if item is run else item for item in snapshot.collector_runs]}))
 
 
-def collect_snapshot(context: CollectionContext | None = None, *, check_files: bool = True) -> SystemSnapshot:
+def collect_snapshot(context: CollectionContext | None = None, *, check_files: bool = True,
+                     on_files_stopped: Callable[[], None] | None = None) -> SystemSnapshot:
     """Collect local Windows evidence and retain coverage for failed sources.
 
-    Files are read last, and only when check_files is true.
+    Files are read last, and only when check_files is true. Ctrl+C during that step ends the
+    reading, calls on_files_stopped and keeps everything collected; at other times it interrupts.
     """
     context = context if context is not None else CollectionContext()
     context.windows.ensure_supported()
@@ -216,7 +219,7 @@ def collect_snapshot(context: CollectionContext | None = None, *, check_files: b
                 raw = files.collect(context, *(
                     [item.model_copy(deep=True) for item in results[source].items]
                     for source in (CollectorName.PROCESSES, CollectorName.PERSISTENCE,
-                                   CollectorName.SCHEDULED_TASKS)))
+                                   CollectorName.SCHEDULED_TASKS)), on_stop=on_files_stopped)
             else:
                 raw = modules[name].collect(context)
             context.snapshot_id = original_snapshot_id

@@ -233,6 +233,7 @@ COUNTED = {
     'too_large': '1 too large', 'access_denied': '1 access denied', 'in_use': '1 in use', 'read_error': '1 read error',
     'blocked_by_antivirus': '1 blocked by antivirus', 'changed': '1 changed while reading', 'timed_out': '1 timed out',
     'time_limit': '1 time limit',
+    'stopped': '1 stopped with Ctrl+C',
 }
 
 
@@ -295,7 +296,7 @@ def test_warning_is_shown_before_collection_unless_files_are_skipped(data, tmp_p
     result = runner.invoke(app, arguments)
 
     assert result.exit_code == (3 if skip else 0), result.output
-    assert options == [{'check_files': not skip}]
+    assert options == [{'check_files': not skip, 'on_files_stopped': cli._files_stopped}]
     assert shown == [[] if skip else [FILE_CHECK_WARNING]]
     assert ('Files: not checked, skipped by request.' if skip else 'Files: 1 read, 0 not read.') in result.output
     if command == 'run':

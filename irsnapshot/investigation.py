@@ -1,4 +1,5 @@
 """Evidence-preserving investigation workflow with temporary local diagnostics."""
+from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 import logging
@@ -113,7 +114,8 @@ def _scoped_logging(stream):
         stream.close()
 
 
-def run_investigation(output: Path, *, overwrite: bool = False, check_files: bool = True) -> InvestigationReport:
+def run_investigation(output: Path, *, overwrite: bool = False, check_files: bool = True,
+                      on_files_stopped: Callable[[], None] | None = None) -> InvestigationReport:
     """Collect, save original evidence, analyze and publish standalone reports.
 
     Existing evidence survives until a replacement snapshot is saved. After that
@@ -130,7 +132,7 @@ def run_investigation(output: Path, *, overwrite: bool = False, check_files: boo
             try:
                 logger.info('Collection started')
                 diagnostics.check()
-                snapshot = collect_snapshot(check_files=check_files)
+                snapshot = collect_snapshot(check_files=check_files, on_files_stopped=on_files_stopped)
                 diagnostics.check()
                 stage = 'snapshot publication'
                 write_snapshot(snapshot, output / 'snapshot.json', overwrite=overwrite)

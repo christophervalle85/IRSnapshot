@@ -43,6 +43,7 @@ REASON_TEXT: dict[FileReason, str] = {
     'changed': 'Not read completely: the file changed while it was being read.',
     'timed_out': 'Not read completely: reading took too long.',
     'time_limit': 'Not read: the time limit for all files was reached.',
+    'stopped': 'Not read: the file check was stopped with Ctrl+C.',
 }
 
 # What to say instead of a file list when there is none.
@@ -74,6 +75,7 @@ _COUNTED: dict[FileReason, tuple[str, str]] = {
     'changed': ('changed while reading', 'changed while reading'),
     'timed_out': ('timed out', 'timed out'),
     'time_limit': ('time limit', 'time limit'),
+    'stopped': ('stopped with Ctrl+C', 'stopped with Ctrl+C'),
 }
 
 

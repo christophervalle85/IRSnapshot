@@ -278,7 +278,8 @@
                 "blocked_by_antivirus",
                 "changed",
                 "timed_out",
-                "time_limit"
+                "time_limit",
+                "stopped"
               ],
               "type": "string"
             },

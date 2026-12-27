@@ -4,10 +4,14 @@ Collection ends with this step because reading a file can make antivirus softwar
 remove it. Every source gets a record, including those whose file could not be read.
 """
 from collections import Counter
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
+import logging
 import ntpath
 import re
-from threading import Event, Thread
+import signal
+from threading import Event, Thread, current_thread, main_thread
 import time
 from uuid import UUID
 
@@ -21,6 +25,8 @@ from irsnapshot.models import (INCOMPLETE_FILE_REASONS, LONE_SURROGATE, Collecti
                                CollectorResult, CollectorRun, FileArtifact, FileReason, PathContext,
                                PersistenceArtifact, ProcessArtifact, ScheduledTaskArtifact,
                                TaskAction, path_key)
+
+logger = logging.getLogger(__name__)
 
 SCOPE = ['files of running processes, Run keys, Startup folders, services and scheduled tasks; '
          'local disks only; not DLLs, drivers or other users\' startup entries']
@@ -42,6 +48,7 @@ _ISSUES = {
     'changed': ('unavailable', 'the file changed while it was being read'),
     'timed_out': ('timeout', 'reading took too long'),
     'time_limit': ('timeout', 'the time limit for all files was reached'),
+    'stopped': ('unavailable', 'the file check was stopped with Ctrl+C'),
 }
 
 
@@ -184,7 +191,26 @@ def _plan_files(paths: PathContext, processes: list[ProcessArtifact],
     return sorted(plan.files, key=lambda planned: planned.order)
 
 
-def _read_within(windows, path: str, max_bytes: int, seconds: float) -> FileReading:
+@contextmanager
+def _first_interrupt_stops_reading() -> Iterator[Event]:
+    """Turn the first Ctrl+C into a request to stop. The next one interrupts as usual."""
+    requested = Event()
+    if current_thread() is not main_thread() or signal.getsignal(signal.SIGINT) is not signal.default_int_handler:
+        yield requested  # Handlers can only be set in the main thread, and another one is left alone.
+        return
+
+    def stop(signum, frame) -> None:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+        requested.set()
+
+    signal.signal(signal.SIGINT, stop)
+    try:
+        yield requested
+    finally:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+
+
+def _read_within(windows, path: str, max_bytes: int, seconds: float, stop_requested: Event) -> FileReading:
     """Read in a separate thread, because Windows gives no time limit for opening or reading.
 
     A thread that is still stuck keeps only its own result list, so a late answer is dropped.
@@ -208,6 +234,8 @@ def _read_within(windows, path: str, max_bytes: int, seconds: float) -> FileRead
             return FileReading(reason='read_error', exception_type=type(exc).__name__)
         # On Windows, Ctrl+C is only noticed between waits.
         while not done.wait(max(0, min(0.2, deadline - time.monotonic()))):
+            if stop_requested.is_set():
+                return FileReading(reason='stopped')
             if time.monotonic() >= deadline:
                 return FileReading(reason='timed_out')
     finally:
@@ -241,12 +269,29 @@ def _count(number: int) -> str:
 
 def collect(context: CollectionContext, processes: list[ProcessArtifact],
             persistence: list[PersistenceArtifact], tasks: list[ScheduledTaskArtifact],
-            limits: FileLimits = FileLimits()):
+            limits: FileLimits = FileLimits(), on_stop: Callable[[], None] | None = None):
+    """Hash the planned files. The first Ctrl+C ends the reading, calls on_stop and keeps the results."""
+    with _first_interrupt_stops_reading() as stop_requested:
+        return _collect(context, processes, persistence, tasks, limits, stop_requested, on_stop)
+
+
+def _announce(on_stop: Callable[[], None] | None) -> None:
+    """Report the stop. A message that cannot be shown must not cost the files already read."""
+    if on_stop is None:
+        return
+    try:
+        on_stop()
+    except Exception as exc:
+        logger.warning('The stop message could not be shown (%s)', type(exc).__name__)
+
+
+def _collect(context, processes, persistence, tasks, limits, stop_requested, on_stop):
     run = RunBuilder[FileArtifact](context, CollectorName.FILES, SCOPE)
     planned_files = _plan_files(context.path_context, processes, persistence, tasks)
     space = _PathSpace(limits)
     seconds_used = 0.0
     exception_types: dict[str, str] = {}
+    announced = False
     for planned in planned_files[:limits.files]:
         path, opened = planned.path, None
         reading = FileReading(reason=planned.reason)
@@ -254,16 +299,21 @@ def collect(context: CollectionContext, processes: list[ProcessArtifact],
             path, reading = None, FileReading(reason='path_too_long')
         elif path is not None and planned.reason is None:
             seconds_left = limits.all_seconds - seconds_used
-            if seconds_left <= 0:
+            if stop_requested.is_set():
+                reading = FileReading(reason='stopped')
+            elif seconds_left <= 0:
                 reading = FileReading(reason='time_limit')
             else:
                 seconds = _seconds_for_one(limits, seconds_left)
                 started = time.monotonic()
-                reading = _read_within(context.windows, path, limits.file_bytes, seconds)
+                reading = _read_within(context.windows, path, limits.file_bytes, seconds, stop_requested)
                 seconds_used += time.monotonic() - started
                 if reading.reason == 'timed_out' and seconds >= seconds_left:
                     # This wait used up the total, so the file may not have had its usual time.
                     reading = FileReading(reason='time_limit')
+            if reading.reason == 'stopped' and not announced:
+                announced = True
+                _announce(on_stop)
             if reading.final_path is not None and path_key(reading.final_path) != path_key(path):
                 opened = reading.final_path
                 if not space.take(opened):
@@ -274,6 +324,8 @@ def collect(context: CollectionContext, processes: list[ProcessArtifact],
             artifact_id=context.id_factory(), observed_at=context.clock(), path=path, opened_path=opened,
             source_artifact_ids=planned.sources, state='read' if reading.reason is None else 'not_read',
             reason=reading.reason, size=reading.size, sha256=reading.sha256))
+    if stop_requested.is_set() and not announced:
+        _announce(on_stop)  # Nothing was left to stop, but the key press still gets an answer.
     counts = Counter(item.reason for item in run.items)
     for reason in INCOMPLETE_FILE_REASONS:
         if counts[reason]:

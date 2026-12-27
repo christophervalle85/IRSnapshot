@@ -77,12 +77,14 @@ An unquoted path with spaces is not guessed. A path that several entries share i
 
 Limits: 2,000 files, 512 MiB per file, 30 seconds per file or less when little time is left, and 120 seconds in total. Files in temporary and profile folders come first. Stored path text is limited too. If the snapshot would still be too large to save, it is saved without the file records and the source is marked failed.
 
+Pressing Ctrl+C while files are being read stops this step only. A message says so, the files already read are kept, and the snapshot is saved with exit code 3. `run` still writes its reports. Pressing Ctrl+C again quits. During the other sources, Ctrl+C ends the collection with exit code 130 and nothing is saved.
+
 Every file that was not read has a reason:
 
 | Effect on the source | Reasons |
 |---|---|
 | None: outside what is checked | No path from Windows, COM task, service DLL, no full path, unclear command, unsupported path, not on a local drive, link, stored online only, folder or device, not found |
-| Marked `partial`, exit code 3 | Access denied, in use, read error, blocked by antivirus, changed while reading, too large, path too long, timed out, time limit |
+| Marked `partial`, exit code 3 | Access denied, in use, read error, blocked by antivirus, changed while reading, too large, path too long, timed out, time limit, stopped with Ctrl+C |
 
 Files stored only online are skipped, because reading one would download it. Files on network drives are skipped too.
 

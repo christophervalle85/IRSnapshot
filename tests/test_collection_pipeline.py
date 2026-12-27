@@ -82,7 +82,7 @@ def _install_collectors(monkeypatch, overrides=None):
         else:
             behavior = lambda context, _name=name: _result(context, _name)
         behavior = overrides.get(name, behavior)
-        def wrapped(*args, _name=name, _behavior=behavior):
+        def wrapped(*args, _name=name, _behavior=behavior, on_stop=None):
             calls.append(_name)
             return _behavior(*args)
         monkeypatch.setattr(module, "collect", wrapped)
@@ -711,6 +711,44 @@ def test_hung_and_huge_files_still_save_a_snapshot(monkeypatch, tmp_path):
     assert {item.path: (item.reason, item.size) for item in saved.files} == {
         "C:\\hung.exe": ("timed_out", None), "C:\\huge.exe": ("too_large", 1024 ** 4),
         "C:\\bad\ufffd.exe": ("unsupported_path", None)}
+
+
+@pytest.mark.parametrize("command", ["collect", "run"])
+def test_ctrl_c_while_reading_files_keeps_the_evidence(monkeypatch, tmp_path, usual_ctrl_c, command):
+    import signal
+    from typer.testing import CliRunner
+    import irsnapshot.cli as cli
+    import irsnapshot.collectors.files as files
+    import irsnapshot.investigation as investigation
+    from irsnapshot.collectors.contracts import FileReading
+    from irsnapshot.storage import load_snapshot
+    adapter, real_collect = Adapter(), files.collect
+    def read_file(path, *, max_bytes, stop):
+        if path == "C:\\slow.exe":
+            signal.raise_signal(signal.SIGINT)
+            stop.wait(20)
+        return FileReading(size=1, sha256="0" * 64, final_path=path)
+    adapter.read_file = read_file
+    _install_collectors(monkeypatch, {CollectorName.PROCESSES: lambda context: _timed_result(
+        context, CollectorName.PROCESSES, lambda: [_process_item(context, number, executable=f"C:\\{name}.exe")
+                                                   for number, name in enumerate(("first", "slow", "last"), 90)])})
+    monkeypatch.setattr(files, "collect", real_collect)
+    monkeypatch.setattr(cli if command == "collect" else investigation, "collect_snapshot",
+                        lambda **options: collect_snapshot(_context(adapter), **options))
+    output = tmp_path / "out"
+
+    result = CliRunner().invoke(cli.app, [command, "--output", str(output)])
+
+    assert result.exit_code == 3, result.output
+    assert result.output.count("Stopped reading files.") == 1
+    assert "Files: 1 read, 2 not read (2 stopped with Ctrl+C)." in result.output
+    saved = load_snapshot(output if command == "collect" else output / "snapshot.json")
+    assert len(saved.processes) == 3 and saved.system.hostname == "host"
+    assert [item.reason for item in saved.files] == [None, "stopped", "stopped"]
+    if command == "run":
+        assert "partial investigation" in result.output
+        assert "stopped with Ctrl+C" in (output / "report.html").read_text(encoding="utf-8")
+        assert (output / "analysis.json").exists()
 
 
 def test_opened_path_that_is_not_valid_unicode_is_replaced(monkeypatch, tmp_path):

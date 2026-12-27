@@ -245,11 +245,12 @@ FileReason = Literal[
     "no_path", "com_task", "service_dll", "no_full_path", "unclear_command", "unsupported_path",
     "not_local", "link", "cloud_only", "not_a_file", "not_found", "path_too_long", "too_large",
     "access_denied", "in_use", "read_error", "blocked_by_antivirus", "changed", "timed_out", "time_limit",
+    "stopped",
 ]
 # Reasons that leave the file check incomplete. The others are documented limits of what is checked.
 INCOMPLETE_FILE_REASONS: tuple[FileReason, ...] = (
     "path_too_long", "too_large", "access_denied", "in_use", "read_error", "blocked_by_antivirus",
-    "changed", "timed_out", "time_limit",
+    "changed", "timed_out", "time_limit", "stopped",
 )
 
 

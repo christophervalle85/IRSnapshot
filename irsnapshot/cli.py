@@ -69,6 +69,10 @@ _OUTCOMES = {'partial': 'partial investigation', 'limited': 'finished, some chec
              'complete': 'complete investigation'}
 
 
+def _files_stopped() -> None:
+    typer.echo('Stopped reading files. Finishing with what was collected. Press Ctrl+C again to quit.', err=True)
+
+
 def _guard_input(source: Path, output: Path) -> None:
     # resolve also catches aliases through directory symlinks and relative paths.
     if source.resolve() == output.resolve() or (output.exists() and source.samefile(output)):
@@ -91,7 +95,7 @@ def collect(
     if not skip_file_check:
         typer.echo(FILE_CHECK_WARNING, err=True)
     try:
-        snapshot = collect_snapshot(check_files=not skip_file_check)
+        snapshot = collect_snapshot(check_files=not skip_file_check, on_files_stopped=_files_stopped)
         write_snapshot(snapshot, output, overwrite=overwrite)
     except KeyboardInterrupt:
         typer.echo('Collection interrupted.', err=True)
@@ -204,7 +208,8 @@ def run(
     if not skip_file_check:
         typer.echo(FILE_CHECK_WARNING, err=True)
     try:
-        result = run_investigation(output, overwrite=overwrite, check_files=not skip_file_check)
+        result = run_investigation(output, overwrite=overwrite, check_files=not skip_file_check,
+                                   on_files_stopped=_files_stopped)
         _report_summary(result, output)
     except KeyboardInterrupt as exc:
         typer.echo('Investigation interrupted.', err=True)

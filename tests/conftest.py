@@ -1,6 +1,7 @@
 """Independent synthetic evidence shared by contract tests."""
 
 import json
+import signal
 from pathlib import Path
 
 import pytest
@@ -25,3 +26,11 @@ def process_factory():
             created_at=created_at, **kwargs,
         )
     return make
+
+
+@pytest.fixture
+def usual_ctrl_c():
+    """Python's own Ctrl+C handling, even when the tests were started with it ignored."""
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    yield
+    signal.signal(signal.SIGINT, before)

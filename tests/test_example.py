@@ -79,6 +79,17 @@ def test_example_retains_evidence_when_system_collection_failed(tmp_path, snapsh
     assert 'collection_end' in result.stdout
 
 
+def test_example_marks_rows_that_continue_a_long_value(tmp_path, snapshot_data):
+    snapshot_data['services'][0]['name'] = 'Example' * 30
+    snapshot = tmp_path / 'long.json'
+    snapshot.write_text(json.dumps(snapshot_data), encoding='utf-8')
+    result = run_example(tmp_path, snapshot)
+    assert result.returncode == 0, result.stderr
+    rows = result.stdout.splitlines()
+    start = next(number for number, row in enumerate(rows) if row.startswith('ExampleExample'))
+    assert rows[start + 1].startswith('> ') and rows[start + 2].startswith('> ')
+
+
 def test_example_renders_captured_text_literally(tmp_path, snapshot_data):
     snapshot_data['system']['hostname'] = '[red]host\x1b[2J'
     snapshot_data['processes'][0]['name'] = '[blue]literal.exe\x1b[2J'

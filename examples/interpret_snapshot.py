@@ -4,19 +4,19 @@ from pathlib import Path
 
 from rich.console import Console
 from rich.table import Table
-from rich.text import Text
 
 from irsnapshot.analyzers.commands import parse_command_target, parse_process_command
 from irsnapshot.analyzers.network import correlate_network
 from irsnapshot.analyzers.paths import classify_path
 from irsnapshot.analyzers.process_tree import build_process_tree
 from irsnapshot.correlation.timeline import build_timeline
-from irsnapshot.reporting.process_tree import render_process_tree, safe_text
+from irsnapshot.reporting.process_tree import MarkedText, render_process_tree, safe_text
 from irsnapshot.storage import SnapshotValidationError, load_snapshot
 
 
-def literal(value: str) -> Text:
-    return Text(safe_text(value))
+def literal(value: str) -> MarkedText:
+    """Show captured text as it is; rows that continue a long value start with >."""
+    return MarkedText(safe_text(value))
 
 
 def main() -> int:

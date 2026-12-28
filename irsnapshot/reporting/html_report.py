@@ -53,7 +53,7 @@ FIELD_LABELS = {
     'child.command_line': 'Command line', 'relationship': 'Link', 'parent.created_at': 'Parent started',
     'child.created_at': 'Program started', 'entry_name': 'Entry', 'name': 'Name', 'command': 'Command',
     'interpreted_target': 'Program in the command', 'target': 'Program in the command', 'location': 'Location',
-    'task_path': 'Task folder', 'username': 'Runs as', 'principal': 'Runs as', 'startup_type': 'Startup type',
+    'task_path': 'Task path', 'username': 'Runs as', 'principal': 'Runs as', 'startup_type': 'Startup type',
     'status': 'Status', 'state': 'State', 'enabled': 'Enabled',
     'owner_sid': 'Owner SID', 'host_option': 'Option found', 'script_pattern': 'Script text found',
     'scriptlet_target': 'Scriptlet file', 'remote_install_argument': 'Remote option', 'download_options': 'Download options',

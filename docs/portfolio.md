@@ -20,9 +20,10 @@ I built IRSnapshot around a saved Windows triage snapshot so I could separate co
 
 The [demo directory](../portfolio-demo/README.md) contains ready-to-open reports and their original synthetic snapshots. After downloading or cloning the repository:
 
-1. Open `portfolio-demo/review.html`. Inspect a finding's rule, evidence, explanation, and process context. This sample produces 13 findings, one per rule. The IRS-P001 finding shows the decoded text of an encoded PowerShell command.
+1. Open `portfolio-demo/review.html`. Inspect a finding's rule, evidence, explanation, and process context. This sample produces 13 findings, one for each process and persistence rule. The IRS-P001 finding shows the decoded text of an encoded PowerShell command.
 2. Open `portfolio-demo/partial.html`. Review the 11 retained findings alongside failed collection sources. Partial coverage remains visible throughout the report.
 3. Open `portfolio-demo/benign.html`. It produces no findings; that result applies only to the available evidence and implemented rules.
+4. Open `portfolio-demo/malware.html`. It has four findings: a file on the supplied known-malware list, and what Microsoft Defender detected, removed or was set to allow. The names and hashes are invented.
 
 Each HTML report has a matching analysis JSON file. The JSON retains the original snapshot, derived findings, relationships, available timeline events, and collection issues. No captured command is executed. See the [rule reference](rules.md) for matching boundaries and benign explanations.
 

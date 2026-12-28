@@ -1,10 +1,10 @@
 {
-  "prepared_date": "2026-12-26",
+  "prepared_date": "2026-12-27",
   "synthetic_only": true,
-  "source_commit": "fecfb13ddc9a4e800c75644cb5e228ced3a09629",
-  "windows_tested_code_commit": "fecfb13ddc9a4e800c75644cb5e228ced3a09629",
-  "package_version": "1.1.0",
-  "installed_source_files_verified": 41,
+  "source_commit": "7986847ce3bfec10c80a756e4d7ecb87c671aae6",
+  "windows_tested_code_commit": "7986847ce3bfec10c80a756e4d7ecb87c671aae6",
+  "package_version": "1.2.0",
+  "installed_source_files_verified": 47,
   "cases": [
     {
       "sample": "benign",
@@ -26,21 +26,33 @@
       "analyze_exit": 3,
       "report_exit": 3,
       "snapshot_id": "00000000-0000-0000-0000-0000000000c9"
+    },
+    {
+      "sample": "malware",
+      "hash_list": "samples/known-malware-list.txt",
+      "findings": 4,
+      "analyze_exit": 0,
+      "report_exit": 0,
+      "snapshot_id": "7c1e5a3d-92b4-4f0e-8d6a-41b9c05e27f8"
     }
   ],
   "files_sha256": {
-    "README.md": "dda96058607f42f0132941af671507f397394fba4eeadeb173f23858f8652a3c",
-    "benign.analysis.json": "946523842a2feb149eb134b1a98c7e53335dd554b9abc5e894cd21dcc1aa8a04",
-    "benign.html": "15fcd5279a58e8c8b52e87c8aa6e4203d86d244a493b9992b06984f2efd43609",
-    "partial.analysis.json": "8f9027ccb370c63374fadc7953fdce6b305aabb5a272117b72b9c45f72bef3f6",
-    "partial.html": "406c92c1f05d946b8d0b6c42c5f424c151cab873855da11b97b9c37d60f2cb09",
-    "review.analysis.json": "e534a60bde7518661c3a7d72edbc96ee4a28f0389e17cc81c10e7a0bba45bc48",
-    "review.html": "db68594b5377c9f215d22180761f5551c31f5f641205f9d2f58eac6e1524f0a9",
+    "README.md": "7d5d28975ed74ef97eb45d54a18575dc71eef6b1ea173964d7ad652c2647ffa3",
+    "benign.analysis.json": "44e30383c871e671a02e0027ccf38822b17a2d52a9fe5ea618b9238105d2a1a5",
+    "benign.html": "7934c2edff106754218162c44bb9f2ef3b7c664a8aea6605d033265e9501a022",
+    "malware.analysis.json": "ac218dca6aac3f287a395863796289d6387d0d15cbecf6e99e6f7ecb5e3f535d",
+    "malware.html": "c8f13af5f15e651a1bca9a56863c265841a8cc506b8c4dc4581c5ea96476b5b1",
+    "partial.analysis.json": "6a5e23abc977a0c1342405f3b0fe280eb5fd43fd6fc622e9f5b2127da6fb2531",
+    "partial.html": "659c8e9aa36a6f1e0c5875dc7246686c9a3f1c5c8c5252518d41a3846f71064f",
+    "review.analysis.json": "2d2e0d020b951c975acd8b57d7dc64dec7a4e375f1ec36591150c964cfc94c9c",
+    "review.html": "bc27cb1ceeb0061b2bc35c39924fa9054f3f87139a7ad2201ef01564d427e01a",
     "samples/benign.snapshot.json": "187c77ed1079fd40109f1064c27ae459b4a166f6e39f97a0f707ad99ff8229b4",
+    "samples/known-malware-list.txt": "74118dcba96e71f8d9b093c57e211d353ccf23013b3731293b0f3849f3f06918",
+    "samples/malware.snapshot.json": "6dbc70ab0f6f429200174ec4845c80b5cd80bd5363120d883f80cf6b986a845a",
     "samples/partial.snapshot.json": "de0be9c6323ff21027622aca541ed61ba0e13a2a20298565b23f5565dfde16be",
     "samples/review.snapshot.json": "588decb6f4e491196fddcfd78fe4734d5bbb0bf7c9f32d30090dae6d266358ca"
   },
-  "walkthrough_updated_date": "2026-12-26",
+  "walkthrough_updated_date": "2026-12-27",
   "platform_limitations": [
     "Windows 10/11 x64 desktop validation is deferred",
     "Windows ARM64 live collection is unsupported"

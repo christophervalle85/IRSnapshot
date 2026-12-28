@@ -12,7 +12,7 @@ The word `benign` describes the sample's intended illustrative use. The bundled 
 
 `review.snapshot.json` extends the invented inventory with ten processes, including an Office parent and three direct shell/script-host children. Encoded and hidden-window PowerShell options, TEMP/AppData executables, and narrow certutil/rundll32/regsvr32 patterns exercise all ten process rules. The encoded string is a harmless synthetic output command, `Write-Output "Synthetic fixture only"`. IRS-P001 shows it decoded; it is never run.
 
-A Run value, disabled task, and stopped service exercise the three persistence rules. The task has two matching actions; it produces one finding retaining both actions as evidence. Service/task persistence projections remain in inventory and do not duplicate source-artifact findings. The expected total is **13 findings**, exactly one per rule.
+A Run value, disabled task, and stopped service exercise the three persistence rules. The task has two matching actions; it produces one finding retaining both actions as evidence. Service/task persistence projections remain in inventory and do not duplicate source-artifact findings. The expected total is **13 findings**, exactly one for each of these rules.
 
 Remote URL strings use reserved `.invalid` domains; the IPv6 remote endpoint uses a documentation address. These are data for matching and presentation, never connection targets. One connection has an absent owner to demonstrate an unresolved association. Directory roots and owner-scoped environment values are captured fixture context, not assumptions about the analyst's machine.
 

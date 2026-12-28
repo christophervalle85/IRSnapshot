@@ -2,7 +2,7 @@
 
 IRSnapshot is a Python command-line tool that collects a Windows triage snapshot and turns it into findings an analyst can trace back to the captured evidence.
 
-![A finding in the HTML report: an encoded PowerShell command with its ATT&CK technique, three things to check next, and the decoded text](docs/images/decoded-command.png)
+![A finding in the HTML report: an encoded PowerShell command with its ATT&CK technique, three recommended actions, and the decoded text](docs/images/decoded-command.png)
 
 *One of the 13 findings in the sample report. The data is invented.*
 
@@ -54,6 +54,10 @@ Windows PowerShell:
 ```
 
 `malware.html` has four findings: a file on the list, a detection that Defender did not confirm as removed, a threat that Defender is set to allow, and one that it removed.
+
+![A finding in the HTML report: a file that matches the supplied malware list, with three recommended actions, its path, SHA-256 and size, and the process and Run key that use it](docs/images/known-malware-match.png)
+
+*The known-malware match in the malware sample. The file and its hash are invented.*
 
 ## Limits
 
@@ -109,7 +113,7 @@ irsnapshot --version
 
 The wheel contains the application and HTML template. The source archive also has tests, documentation, examples and synthetic snapshots. Neither contains real endpoint captures.
 
-You can also browse the [sample reports](portfolio-demo/README.md) or download the [demo ZIP](portfolio-demo.zip), both generated with 1.1.0. The HTML files open without installing Python.
+You can also browse the [sample reports](portfolio-demo/README.md) or download the [demo ZIP](portfolio-demo.zip), both generated with 1.2.0. The HTML files open without installing Python.
 
 ## Development
 

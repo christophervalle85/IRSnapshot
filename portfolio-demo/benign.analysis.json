@@ -234,9 +234,9 @@
     ]
   },
   "analysis": {
-    "schema_version": "1.1",
+    "schema_version": "1.2",
     "snapshot_id": "00000000-0000-0000-0000-000000000064",
-    "ruleset_version": "1.1.0",
+    "ruleset_version": "1.2.0",
     "complete": true,
     "findings": [],
     "process_tree": {
@@ -294,6 +294,33 @@
         "artifact_ids": []
       }
     ],
-    "issues": []
+    "issues": [],
+    "file_check": {
+      "state": "not_captured",
+      "read": 0,
+      "not_read": 0,
+      "reasons": {},
+      "sources_not_reached": 0
+    },
+    "malware_list": {
+      "state": "not_supplied",
+      "list_name": null,
+      "list_sha256": null,
+      "rows_accepted": 0,
+      "rows_rejected": 0,
+      "files_compared": 0,
+      "files_matched": 0
+    },
+    "defender_check": {
+      "state": "not_captured",
+      "history": "not_read",
+      "definitions_age_days": null,
+      "detections": 0,
+      "not_removed": 0,
+      "superseded": 0,
+      "allowed_list": "not_read",
+      "allowed_threats": 0,
+      "allowed_levels": []
+    }
   }
 }

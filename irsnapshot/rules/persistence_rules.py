@@ -336,7 +336,7 @@ def _evaluate_r003(context: AnalysisContext):
 
 R001 = Rule(
     rule_id="IRS-R001",
-    title="Run-key target in a user-writable directory",
+    title="Startup entry runs a program from a user folder",
     severity=Severity.MEDIUM,
     evaluator=_evaluate_r001,
     mitre_technique="T1547.001 Registry Run Keys / Startup Folder",

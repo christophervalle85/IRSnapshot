@@ -21,6 +21,7 @@
 - Change the layout of the HTML report. It now reads as a document: a summary, a list of findings that open one by one, scope and limitations, and appendices. The analysis it shows is the same.
 - Name every check that was not run in the HTML summary, instead of a general "some checks not run".
 - Reword the descriptions of the rules, the collected sources and the reasons for a folder match in plainer language. These texts are also in the console and JSON reports.
+- Change the titles of seven findings to plainer ones (IRS-P003, IRS-P004, IRS-P005, IRS-P008, IRS-P009, IRS-P010 and IRS-R001), for example "Certutil used with a download command". Their IDs, severities and MITRE ATT&CK tags stay the same.
 - Print the findings from Chrome with page numbers, including those that are closed on the screen.
 - Speed up analysis of snapshots with thousands of findings.
 - Break console rows with characters outside ASCII earlier, because consoles do not agree on their width.

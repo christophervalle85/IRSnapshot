@@ -599,7 +599,7 @@ P002 = Rule(
     ),
 )
 P003 = Rule(
-    "IRS-P003", "Office spawned PowerShell", Severity.HIGH, _p003,
+    "IRS-P003", "Office program started PowerShell", Severity.HIGH, _p003,
     mitre_technique="T1059.001 PowerShell",
     next_steps=(
         "Ask the user which document was open and where it came from.",
@@ -608,7 +608,7 @@ P003 = Rule(
     ),
 )
 P004 = Rule(
-    "IRS-P004", "Office spawned command shell", Severity.MEDIUM, _p004,
+    "IRS-P004", "Office program started a command shell", Severity.MEDIUM, _p004,
     mitre_technique="T1059.003 Windows Command Shell",
     next_steps=(
         "Ask which document or add-in was in use.",
@@ -617,7 +617,7 @@ P004 = Rule(
     ),
 )
 P005 = Rule(
-    "IRS-P005", "Office spawned script host", Severity.HIGH, _p005,
+    "IRS-P005", "Office program started a script host", Severity.HIGH, _p005,
     mitre_technique="T1059 Command and Scripting Interpreter",
     next_steps=(
         "Ask which document was open.",
@@ -642,7 +642,7 @@ P007 = Rule(
     ),
 )
 P008 = Rule(
-    "IRS-P008", "Certutil remote forced retrieval", Severity.MEDIUM, _p008,
+    "IRS-P008", "Certutil used with a download command", Severity.MEDIUM, _p008,
     mitre_technique="T1105 Ingress Tool Transfer",
     next_steps=(
         "Check the source address against approved sites without opening it.",
@@ -651,7 +651,7 @@ P008 = Rule(
     ),
 )
 P009 = Rule(
-    "IRS-P009", "Rundll32 JavaScript/mshtml form", Severity.HIGH, _p009,
+    "IRS-P009", "Rundll32 given JavaScript to run", Severity.HIGH, _p009,
     mitre_technique="T1218.011 Rundll32",
     next_steps=(
         "Preserve the full command line.",
@@ -660,7 +660,7 @@ P009 = Rule(
     ),
 )
 P010 = Rule(
-    "IRS-P010", "Regsvr32 remote scriptlet form", Severity.HIGH, _p010,
+    "IRS-P010", "Regsvr32 given a remote script", Severity.HIGH, _p010,
     mitre_technique="T1218.010 Regsvr32",
     next_steps=(
         "Record the remote address without opening it.",

@@ -14,24 +14,28 @@ irsnapshot report samples/partial.snapshot.json --output partial.html
 $LASTEXITCODE
 ```
 
-Open the generated HTML file directly in a browser. It has embedded CSS, ordinary anchor navigation, expandable details, and print styles. There are no scripts, remote fonts, images, or CDN dependencies. Artifact paths and URLs appear as text, never active links. The Jinja2 template ships inside the wheel; a source checkout is not required to render a report.
+Open the generated HTML file directly in a browser. It has embedded CSS, ordinary anchor navigation, expandable details, and print styles. There are no scripts, remote fonts, images, or CDN dependencies. It uses fonts that are already on the computer. Artifact paths and URLs appear as text, never active links. The Jinja2 template ships inside the wheel; a source checkout is not required to render a report.
 
 `report` loads and validates the snapshot, analyzes it with the currently installed ruleset, and presents the resulting `InvestigationReport`. The renderer itself does not recollect, reinterpret commands, or re-evaluate rules. Rendering the same report is deterministic. The capture's tool version is preserved independently of the installed report-tool version.
 
-The report includes:
+The report starts with the computer, the collection time, the account used and the tool versions, followed by three numbered sections:
 
-- Summary counts, coverage of all nine sources, a line with the files read and not read, a line with Defender's state, its detections and the threats it is set to allow, and separate analysis completeness.
-- Available system facts and collecting identity, with unavailable values labelled.
-- Severity-ordered findings, original evidence, and structural context.
-- Process ancestry with missing/uncertain parent labels and processes referenced by findings.
-- Network records with explicit ownership-association status, including unresolved owners.
-- Persistence findings and an expandable inventory, with complete raw source evidence available.
+1. **Summary**: how many findings there are, the most severe ones, and what was and was not checked.
+2. **Findings**: a list from most to least severe. Select a finding to open its description, recommended actions, evidence and related records.
+3. **Scope and limitations**: what the evidence can show, and the status of all nine sources.
+
+The appendices hold the rest of the evidence:
+
+- System facts and the collecting account, with unavailable values labelled.
+- Process relationships, with missing or uncertain parents marked, and details of the processes in findings.
+- Network connections, with how each one was matched to a program, including those without a match.
+- Startup items and services.
 - Microsoft Defender's state, the date of its definitions, and links to the findings about its earlier detections and the threats it is set to allow.
 - Files read, with SHA-256, size and links to the processes or startup entries that use them, and files not read, grouped by reason.
-- A factual UTC timeline distinguishing reported events from observed collection boundaries.
-- Collection/analysis issues and expandable raw evidence.
+- A UTC timeline that separates times Windows reported from the start and end of the collection.
+- Collection and analysis issues, and the complete source records.
 
-The summary shows one of three outcomes:
+An investigation has one of three outcomes. The console prints the name. The HTML summary says it in a sentence, with the reasons:
 
 | Outcome | Meaning | Exit code |
 |---|---|---|
@@ -82,7 +86,11 @@ If a report cannot be saved after the analysis, for example because it is too la
 
 ## Reading a report
 
-Each finding shows its ATT&CK tag, if it has one, and a numbered "What to check next" list. The console prints both, and `analysis.json` carries them in `mitre_technique` and `next_steps`. See [tags and next steps](rules.md#attck-tags-and-next-steps).
+Each finding shows its ATT&CK tag, if it has one, and numbered next steps, called "What to check next" in the console and "Recommended actions" in the HTML report. The console prints both, and `analysis.json` carries them in `mitre_technique` and `next_steps`. See [tags and next steps](rules.md#attck-tags-and-next-steps).
+
+In the HTML summary, list of findings and evidence tables, names, paths and commands taken from the computer are shown in a code font, to set them apart from the report's own text. A command line is put together from the captured list of arguments, so its quotes can differ from the same command in a log. Long names are cut in the list of findings and shown in full inside the finding. Long lists show the first entries and an "N more" line that opens the rest. "Record references" holds the rule's explanation of each value and the record IDs. In Chrome, following a link to a finding or a source record opens it. If a browser does not do that, open the row by hand.
+
+To print the report or save it as a PDF, use Chrome. It prints the description, recommended actions, evidence and related records of every finding, also of those that are closed on the screen. Record references, source records and the rest of long lists stay in the HTML file, and the printed pages say so. Printing was checked in Chrome on macOS only. Other browsers may print only the findings that were open, and the page then says so.
 
 For IRS-P001, the HTML report shows [decoded PowerShell](rules.md#decoded-encoded-commands) in an open block with its line breaks kept, next to a "Do not paste into PowerShell" warning. The console and HTML reports show hidden, control and direction-changing characters as visible codes such as `\u202e`. Text that literally contains those characters looks the same there; `analysis.json` keeps the difference. The console prints at most 200 rows of one decoded command; the JSON and HTML reports have all of it. `analysis.json` stores captured and decoded values as they are, apart from normal JSON escaping, so handle it with the same care. A report that contains a readable script may be flagged by antivirus software.
 

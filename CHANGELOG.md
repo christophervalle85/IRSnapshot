@@ -18,6 +18,10 @@
 - Mark wrapped console rows with `>`, in the process tree too, so continued text is easy to tell from a new report line.
 - Show control and invisible characters as codes everywhere in the HTML report, as the console and JSON evidence blocks already do.
 - Fix process names missing from deep console trees. The indent stops at 10 levels, or fewer in a narrow window, and deeper processes show their level and parent PID.
+- Change the layout of the HTML report. It now reads as a document: a summary, a list of findings that open one by one, scope and limitations, and appendices. The analysis it shows is the same.
+- Name every check that was not run in the HTML summary, instead of a general "some checks not run".
+- Reword the descriptions of the rules, the collected sources and the reasons for a folder match in plainer language. These texts are also in the console and JSON reports.
+- Print the findings from Chrome with page numbers, including those that are closed on the screen.
 - Speed up analysis of snapshots with thousands of findings.
 - Break console rows with characters outside ASCII earlier, because consoles do not agree on their width.
 

@@ -6,8 +6,10 @@ IRSnapshot is a Python command-line tool that collects a Windows triage snapshot
 
 *One of the 13 findings in the sample report. The data is invented.*
 
-- Collects seven sources: system details, processes, network connections, users, services, scheduled tasks and persistence. A source it could not read is marked as such, so it doesn't pass for an empty one.
-- Thirteen fixed rules show the original evidence behind each finding and what to check next. Findings are tagged with MITRE ATT&CK techniques where one fits (11 of 13 rules).
+- Collects nine sources: system details, processes, network connections, users, services, scheduled tasks, persistence, Microsoft Defender's records and program files. A source it could not read is marked as such, so it doesn't pass for an empty one.
+- Seventeen fixed rules show the original evidence behind each finding and what to check next. Findings are tagged with MITRE ATT&CK techniques where one fits (11 of 17 rules).
+- Compares the programs that run or start by themselves with a list of known-malware SHA-256 values that you supply. IRSnapshot looks up nothing online and uploads nothing.
+- Shows what Microsoft Defender already detected, what it did not confirm as removed, and which threats it is set to allow.
 - For running processes, the text behind PowerShell's `-EncodedCommand` is decoded for reading. It is never run.
 - The snapshot is saved before analysis, so it can be analyzed later or on another machine. Reports come as console, JSON and HTML, and the HTML has no scripts or external assets.
 
@@ -37,10 +39,27 @@ py -3.12 -m venv .venv
 
 Open `review.html` in a browser to see 13 findings. Use `analyze` in place of `report ... --output review.html` to print them in the terminal. `samples/benign.snapshot.json` gives no findings. `samples/partial.snapshot.json` gives 11 and exits with code 3 because its collection was incomplete.
 
+To see the malware checks, use the malware sample with its list. The malware names and hashes in both files are invented.
+
+macOS or Linux:
+
+```bash
+.venv/bin/irsnapshot report samples/malware.snapshot.json --hash-list samples/known-malware-list.txt --output malware.html
+```
+
+Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\irsnapshot.exe report samples/malware.snapshot.json --hash-list samples/known-malware-list.txt --output malware.html
+```
+
+`malware.html` has four findings: a file on the list, a detection that Defender did not confirm as removed, a threat that Defender is set to allow, and one that it removed.
+
 ## Limits
 
 - IRSnapshot is a triage tool, not an EDR, antivirus or background agent. A finding is a reason to look, not a malware verdict, and no findings does not mean a host is clean.
-- Collection targets Windows 10/11 x64 with 64-bit Python and Windows PowerShell 5.1. The recorded Windows runs are on Windows Server 2025 x64 with administrator rights. Windows 10/11 desktop sessions and ordinary-user behavior have not been verified.
+- The malware checks only know what your list and Defender know. A changed copy of a file has another SHA-256, so no match does not mean a file is safe. DLLs, drivers, the memory of running programs and other accounts' startup entries are not checked.
+- Collection targets Windows 10/11 x64 with 64-bit Python and Windows PowerShell 5.1. The recorded Windows runs are on Windows Server 2025 x64 with administrator rights. The newest is for version 1.1.0; the [validation of 1.2.0](docs/testing.md) is pending. Windows 10/11 x64 desktop sessions and ordinary-user behavior have not been verified, and neither has a complete run on a PC with a real Defender detection.
 - Real snapshots and reports can contain usernames, paths, addresses, command lines and startup commands. Decoded PowerShell can contain passwords. Review them before sharing.
 - Samples check that the rules behave as written. They do not measure detection accuracy.
 
@@ -55,7 +74,11 @@ Install 64-bit Python 3.12 or newer, then install IRSnapshot with the Windows st
 $LASTEXITCODE
 ```
 
-`run` collects once and writes `snapshot.json`, `analysis.json`, `report.html` and `irsnapshot.log` to a new or empty folder. The snapshot is saved before analysis, so a later failure keeps the evidence. To do the steps separately:
+`run` collects once and writes `snapshot.json`, `analysis.json`, `report.html` and `irsnapshot.log` to a new or empty folder. The snapshot is saved before analysis, so a later failure keeps the evidence. Run it from an administrator window if you can. Without those rights, the report says so and does not count as complete. If that window uses another account, the startup entries of that account are read instead of yours.
+
+Add `--hash-list FILE` to compare program files with your own list, a text file with one SHA-256 per line; [the report guide](docs/reporting.md#compare-files-with-a-known-malware-list) says where to get one. Program files are read, never run, but reading them can make antivirus software remove a file or upload it, so a warning is printed first. `--skip-file-check` leaves that step out and gives exit code 3.
+
+To do the steps separately:
 
 ```powershell
 .\.venv\Scripts\irsnapshot.exe collect --output snapshot.json
@@ -67,15 +90,15 @@ Collection is read-only and never asks for elevation. It reads the machine-wide 
 
 | Exit | Meaning |
 |---|---|
-| `0` | Finished with complete collection and analysis. Findings alone do not fail the command |
+| `0` | Finished, and no source or analysis step failed. The report says if some checks were not run. Findings alone do not fail the command |
 | `1` | I/O, unsupported live platform or fatal runtime failure |
-| `2` | Invalid arguments, unsupported schema or invalid snapshot |
-| `3` | Output written, but collection or analysis was incomplete |
+| `2` | Invalid arguments, unsupported schema, invalid snapshot or unusable known-malware list |
+| `3` | Output written, but collection or analysis was incomplete, or the file check was skipped |
 | `130` | Interrupted |
 
 ## Download
 
-The latest release is [v1.1.0](https://github.com/christophervalle85/IRSnapshot/releases/tag/v1.1.0): a wheel, a source archive and a sample-report demo. Verify downloads with the supplied `SHA256SUMS.txt`.
+The latest release is [v1.1.0](https://github.com/christophervalle85/IRSnapshot/releases/tag/v1.1.0): a wheel, a source archive and a sample-report demo. Verify downloads with the supplied `SHA256SUMS.txt`. It does not have the malware checks or the current report layout; for those, install from the repository as shown above.
 
 To install the downloaded wheel with Python 3.12 or newer:
 

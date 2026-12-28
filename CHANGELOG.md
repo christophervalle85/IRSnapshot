@@ -24,6 +24,8 @@
 - Change the titles of seven findings to plainer ones (IRS-P003, IRS-P004, IRS-P005, IRS-P008, IRS-P009, IRS-P010 and IRS-R001), for example "Certutil used with a download command". Their IDs, severities and MITRE ATT&CK tags stay the same.
 - Print the findings from Chrome with page numbers, including those that are closed on the screen.
 - Speed up analysis of snapshots with thousands of findings.
+- Add a fourth sample, `malware.snapshot.json`, with an invented hash list. It shows the known-malware and Defender findings.
+- Mark wrapped rows with `>` in the example script too, as the console reports do.
 - Break console rows with characters outside ASCII earlier, because consoles do not agree on their width.
 
 ## 1.1.0 — 2026-12-26

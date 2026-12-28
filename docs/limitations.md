@@ -1,6 +1,6 @@
 # Interpretation and operational limits
 
-IRSnapshot implements local Windows evidence collection, offline analysis, standalone HTML reports, and investigation orchestration. It is a point-in-time triage tool, not an EDR, antivirus, continuous monitor, remediation tool, or forensic acquisition system. Windows collectors have fixture tests and passing hosted Windows Server live validation; Windows 10/11 x64 ordinary/elevated desktop validation is deferred and is not part of the verified environment for v1.0.0 or v1.1.0.
+IRSnapshot implements local Windows evidence collection, offline analysis, standalone HTML reports, and investigation orchestration. It is a point-in-time triage tool, not an EDR, antivirus, continuous monitor, remediation tool, or forensic acquisition system. Windows collectors have fixture tests and passing hosted Windows Server live validation; Windows 10/11 x64 ordinary/elevated desktop validation is deferred and is not part of the verified environment for any version so far. Validation of 1.2.0 is pending.
 
 ## Snapshot scope
 
@@ -22,7 +22,7 @@ A match means that the file has a SHA-256 on the list that was supplied. It is o
 
 ## Microsoft Defender's records
 
-The reports repeat what Defender recorded. They do not check it, and IRSnapshot does not scan anything itself. Defender's history can be incomplete: old records are deleted, and malware it did not recognize has none. An empty history is not proof that the PC is safe, and neither is a detection recorded as removed.
+The reports repeat what Defender recorded. They do not check it, and IRSnapshot does not scan anything itself. Defender's history can be incomplete: old records are deleted, and malware it did not recognize has none. An empty history is not proof that the PC is safe, and neither is a detection recorded as removed. Someone with administrator rights can change what Defender reports.
 
 A detection counts as removed only when Defender reports it as cleaned, quarantined or deleted, the action succeeded, nothing more is needed and the threat is not active. Any other value, including a missing one, is reported as not confirmed as removed, so a blocked download is reported there too. When several records name the same threat and the same files, the newest one decides. Records of an allowed or restored file are an exception. IRSnapshot always reports them as not confirmed as removed, even if Defender removed the file again later. In the test on Windows 11, a file restored with Defender's command-line tool got status 7, which Microsoft does not document, and its record kept the time from before the restore.
 
@@ -64,6 +64,6 @@ Snapshot input is bounded at 64 MiB. JSON and HTML investigation-report output a
 
 Portable tests and clean-install checks passed on macOS and hosted Windows Server 2025 x64. The Windows runs exercise native file publication, installed command entry points and real collection in an administrator context. They do not establish every desktop permission, filesystem or endpoint configuration. No captured fixture command is executed on any platform. The [verification record](testing.md) reports actual versions, results and collection limitations.
 
-The recorded Windows Server workflow passed in an administrator context. Windows 10/11 desktop permissions, ordinary-user behavior, and ARM64 Windows collection are not verified. This release does not extend the supported collection architecture to ARM64. See [release verification](release-validation.md) for exact execution scope; ongoing follow-ups are tracked in [repository issues](https://github.com/christophervalle85/IRSnapshot/issues).
+The recorded Windows Server workflow passed in an administrator context. Windows 10/11 desktop permissions, ordinary-user behavior, and ARM64 Windows collection are not verified. During development, Defender's records were also read on one Windows 11 ARM64 installation with test detections, by running only that part of the collection. No complete run was made on a PC with a Defender detection. This release does not extend the supported collection architecture to ARM64. See [release verification](release-validation.md) for exact execution scope; ongoing follow-ups are tracked in [repository issues](https://github.com/christophervalle85/IRSnapshot/issues).
 
 Hosted captures encountered process-access denials and occasional 30-second PowerShell query timeouts, including scheduled-task enumeration. Such sources remain partial or failed with explicit issues; dependent persistence coverage is also reduced. A successful investigation means the available evidence was preserved and analyzed, not that every source was readable. Native regression work also identified and corrected LocalAccounts module discovery for versioned Windows installations.

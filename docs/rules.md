@@ -1,6 +1,6 @@
 # Rule reference — ruleset 1.2.0
 
-IRSnapshot applies seventeen explicit predicates to saved evidence. Each finding identifies its rule, fixed severity, matching artifact UUIDs, original evidence fields, and a plausible benign explanation. A match means the pattern warrants review; it does not establish malware, compromise, intent, or successful execution.
+IRSnapshot applies seventeen explicit predicates to saved evidence. Each finding identifies its rule, fixed severity, matching artifact UUIDs and original evidence fields. The finding or the tables below give plausible benign explanations. A match means the pattern warrants review; it does not establish malware, compromise, intent, or successful execution.
 
 ## Process rules
 
@@ -58,7 +58,7 @@ These rules report what Microsoft Defender Antivirus recorded. IRSnapshot does n
 | ID | Severity | Matching evidence | Important exclusions and benign explanations |
 |---|---|---|---|
 | IRS-D001 | high | A detection that Defender's records do not confirm as removed | Includes blocked, allowed and restored items, failed or unfinished actions, and records with missing or unknown values. Defender can be wrong about a harmless file, and a blocked download may never have been saved. |
-| IRS-D002 | low | A detection that Defender recorded as removed | Shows that malware reached the PC. It does not show how, or if anything else was left behind. |
+| IRS-D002 | low | A detection that Defender recorded as removed | Shows that malware reached the PC. It does not show how, or if anything else was left behind. Defender can be wrong about a harmless file. |
 | IRS-D003 | high | Threats that Defender is set to allow | One finding for all of them. Someone may have allowed a tool on purpose. The setting does not show whether the malware is on the PC. |
 
 A detection counts as removed only when all of these are true: its status is cleaned, quarantined or removed (2, 3 or 4), the action succeeded, no further action is needed, and the threat is not active. A missing value does not count as true.
@@ -135,7 +135,7 @@ No findings means no supported predicate matched the available evidence. It does
 
 ## Fixture walkthrough and tests
 
-`samples/review.snapshot.json` produces thirteen findings, one for each process and persistence rule. `samples/partial.snapshot.json` produces eleven because its PowerShell command line is unavailable; the corresponding two host-option rules cannot match. `samples/benign.snapshot.json` produces none. All fixtures are invented, and no fixture string is executed.
+`samples/review.snapshot.json` produces thirteen findings, one for each process and persistence rule. `samples/partial.snapshot.json` produces eleven because its PowerShell command line is unavailable; the corresponding two host-option rules cannot match. `samples/benign.snapshot.json` produces none. `samples/malware.snapshot.json` produces one finding for each Defender rule, and one for IRS-F001 with `--hash-list samples/known-malware-list.txt`. All fixtures are invented, and no fixture string is executed.
 
 From the repository after installation:
 

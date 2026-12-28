@@ -1,6 +1,6 @@
 # Architecture and implementation
 
-Status: version 1.0.0 completed the four-command application and M6 release packaging. Version 1.1.0 adds decoded PowerShell text, ATT&CK tags and next steps. Windows 10/11 desktop validation is deferred; the verified native environment is elevated Windows Server 2025 x64. See README and testing.md for current capabilities and verification.
+Status: version 1.0.0 completed the four-command application and M6 release packaging. Version 1.1.0 adds decoded PowerShell text, ATT&CK tags and next steps. Version 1.2.0 adds file fingerprints, comparison with a known-malware list, Microsoft Defender's records and a new report layout; its validation is pending. Windows 10/11 desktop validation is deferred; the verified native environment is elevated Windows Server 2025 x64. See README and testing.md for current capabilities and verification.
 
 ## 1. Scope and approach
 
@@ -33,7 +33,7 @@ IRSnapshot/
 ├── .gitignore
 ├── .github/
 │   └── workflows/
-│       └── tests.yml
+│       └── windows.yml
 ├── irsnapshot/
 │   ├── __init__.py
 │   ├── __main__.py
@@ -43,6 +43,7 @@ IRSnapshot/
 │   ├── pipeline.py
 │   ├── investigation.py
 │   ├── storage.py
+│   ├── malware_list.py
 │   ├── collectors/
 │   │   ├── __init__.py
 │   │   ├── base.py
@@ -106,7 +107,9 @@ IRSnapshot/
 │   ├── README.md
 │   ├── benign.snapshot.json
 │   ├── review.snapshot.json
-│   └── partial.snapshot.json
+│   ├── partial.snapshot.json
+│   ├── malware.snapshot.json
+│   └── known-malware-list.txt
 └── docs/
     ├── architecture.md
     ├── data-model.md
@@ -252,7 +255,7 @@ Platform facts informing these choices: psutil documents permission and disappea
 
 ## 6. Initial deterministic rules
 
-Thirteen initial rules cover process and persistence behaviors. All have positive and negative fixtures, stable IDs, evidence fields, a fixed severity, and an explanation of plausible benign use. ATT&CK tags are optional and do not alter matching or severity; every rule also carries next steps. The [rule reference](rules.md#attck-tags-and-next-steps) lists both.
+The thirteen initial rules cover process and persistence behaviors. Version 1.2.0 adds IRS-F001 for the known-malware list and IRS-D001 to IRS-D003 for Defender's records; the [rule reference](rules.md#file-rules) describes them. All have positive and negative fixtures, stable IDs, evidence fields and a fixed severity, and the rule reference gives plausible benign explanations. ATT&CK tags are optional and do not alter matching or severity; every rule also carries next steps. The [rule reference](rules.md#attck-tags-and-next-steps) lists both.
 
 | ID | Condition | Severity | Why it warrants review / boundaries |
 |---|---|---|---|

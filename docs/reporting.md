@@ -155,6 +155,6 @@ Inspect `irsnapshot.log` and coverage records to understand what succeeded. Thes
 | `3` | Output completed with partial/failed/skipped collection or incomplete analysis |
 | `130` | Interrupted; already-published evidence remains. Ctrl+C during the file check gives `3` instead, see [file fingerprints](collection.md#file-fingerprints) |
 
-Findings alone do not change a successful exit code. The review sample produces thirteen findings and exit 0. The partial sample produces eleven findings and exit 3 because its evidence coverage is incomplete.
+Findings alone do not change a successful exit code. The review sample produces thirteen findings and exit 0. The partial sample produces eleven findings and exit 3 because its evidence coverage is incomplete. The malware sample, used with its list, produces four findings and exit 0.
 
 Reports contain the original evidence and can expose usernames, paths, addresses, command arguments, web addresses, and diagnostic context. Keep real investigation folders local and review content before sharing. See [operational limits](limitations.md) and [verification evidence](testing.md); native collection has recorded Windows Server coverage, while Windows 10/11 desktop validation is deferred.

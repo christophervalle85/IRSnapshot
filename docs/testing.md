@@ -2,6 +2,10 @@
 
 Dated results below describe the environments and source revisions actually exercised. Earlier platform status is superseded by later execution records.
 
+## Version 1.2.0 — validation pending
+
+Version 1.2.0 adds the Microsoft Defender and file sources, four rules, the known-malware list and a new report layout. The Windows workflow passed on each pull request with these changes. The release commit has not been validated yet, and its results will be added here. The records below are for earlier versions. Versions 1.0.0 and 1.1.0 had seven sources and thirteen rules.
+
 ## Version 1.1.0 verification — 2026-12-26
 
 New tests cover encoded-command decoding, ATT&CK tags and next steps, handling of invalid Unicode, and console output encodings.
@@ -326,6 +330,8 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\irsnapshot.exe analyze samples/review.snapshot.json --output analysis.json
 .\.venv\Scripts\irsnapshot.exe analyze samples/partial.snapshot.json
 $LASTEXITCODE
+.\.venv\Scripts\irsnapshot.exe analyze samples/malware.snapshot.json --hash-list samples/known-malware-list.txt
+$LASTEXITCODE
 .\.venv\Scripts\irsnapshot.exe report samples/review.snapshot.json --output review.html
 .\.venv\Scripts\irsnapshot.exe report samples/partial.snapshot.json --output partial.html
 $LASTEXITCODE
@@ -333,7 +339,7 @@ $LASTEXITCODE
 .\.venv\Scripts\python.exe -m pip wheel --no-deps --wheel-dir dist .
 ```
 
-The review sample should produce thirteen findings and exit 0; the partial sample should produce eleven and exit 3. A Windows account without permission to create symbolic links may skip alias tests; inspect the test summary rather than assuming a zero-skip result. The focused commands are below, and [data model](data-model.md#load-and-save-a-snapshot) has a storage round trip. The output file must not already exist unless you explicitly add `--overwrite`.
+The review sample should produce thirteen findings and exit 0; the partial sample should produce eleven and exit 3; the malware sample with its list should produce four and exit 0. A Windows account without permission to create symbolic links may skip alias tests; inspect the test summary rather than assuming a zero-skip result. The focused commands are below, and [data model](data-model.md#load-and-save-a-snapshot) has a storage round trip. The output file must not already exist unless you explicitly add `--overwrite`.
 
 ## Focused test commands
 

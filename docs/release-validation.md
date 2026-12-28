@@ -1,12 +1,12 @@
 # Release validation
 
-Version `1.0.0` completed the four-command triage workflow and release packaging. Version `1.1.0` adds decoded PowerShell text, ATT&CK tags and next steps. Native verification covers elevated Windows Server 2025 x64. Windows 10/11 x64 desktop checks are deferred and do not block either release. The [testing record](testing.md) contains observed results. A workflow file or a checklist alone is not evidence that a platform passed.
+Version `1.0.0` completed the four-command triage workflow and release packaging. Version `1.1.0` adds decoded PowerShell text, ATT&CK tags and next steps. Validation of version `1.2.0` is pending; the results on this page are for the earlier versions. Native verification covers elevated Windows Server 2025 x64. Windows 10/11 x64 desktop checks are deferred and do not block either release. The [testing record](testing.md) contains observed results. A workflow file or a checklist alone is not evidence that a platform passed.
 
 ## Automated Windows checks
 
 `.github/workflows/windows.yml` runs on pushes to `main`, pull requests, or manual dispatch in the repository. It uses Windows Server 2025 x64 and Python `3.12` plus `3.x`, which selects the latest stable Python 3. Each job records its resolved Python and runner context. [setup-python documents version ranges](https://github.com/actions/setup-python/blob/v6/docs/advanced-usage.md#specifying-a-python-version).
 
-The workflow runs the portable suite, builds a wheel, installs it into a fresh environment, checks dependencies, and exercises the installed command entry points and template with synthetic samples. It then adds pytest to that environment and explicitly selects three live Windows tests using isolated Python. These cover trusted LocalAccounts discovery, snapshot round trips and all four CLI commands, JSON snapshot equality and matching HTML snapshot identifiers, partial exit codes, overwrite refusal, deterministic report replacement and investigation artifacts. The account-discovery regression requires elevation and allows 120 seconds to isolate module loading from timeouts; the real CLI uses the production 30-second query limit. The workflow tests require basic system/process evidence and all seven collector records, while allowing partial sources. Source-level limitations still need review before a release.
+The workflow runs the portable suite, builds a wheel, installs it into a fresh environment, checks dependencies, and exercises the installed command entry points and template with synthetic samples. It then adds pytest to that environment and explicitly selects the live Windows tests using isolated Python. These cover trusted LocalAccounts discovery, snapshot round trips and all four CLI commands, JSON snapshot equality and matching HTML snapshot identifiers, partial exit codes, overwrite refusal, deterministic report replacement and investigation artifacts. The account-discovery regression requires elevation and allows 120 seconds to isolate module loading from timeouts; the real CLI uses the production limits, 30 seconds per query and 120 for Defender's detections. Other live tests read real files and check their SHA-256 and the reasons for files that cannot be read. The workflow tests require basic system/process evidence and all nine collector records, while allowing partial sources. Source-level limitations still need review before a release.
 
 GitHub's Windows runners use administrator accounts with UAC disabled. Successful CI therefore provides hosted Server integration evidence, not ordinary-user or Windows 10/11 desktop evidence. [GitHub documents the privilege context](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#administrative-privileges). Live test tracebacks, failure summaries, warnings and captured logs are suppressed in CI. Only typed collector names, statuses, counts, issue categories, elevation and exit codes are printed; the workflow uploads no endpoint snapshots, reports, or logs.
 
@@ -51,6 +51,7 @@ Expected synthetic results:
 | benign | 0 | 0 |
 | review | 13 | 0 |
 | partial | 11 | 3 |
+| malware, with its list | 4 | 0 |
 
 The validator also checks overwrite refusal, deterministic explicit replacement, offline HTML links, and all four investigation files with collection replaced by synthetic input. It never executes captured commands or performs live collection. Exit `3` for the partial sample is expected; the validator itself returns `0` only after every check passes.
 
@@ -84,9 +85,9 @@ if ($runExit -notin @(0, 3)) { throw "Investigation failed: $runExit" }
 @{ collect = $collectExit; analyze = $analyzeExit; report = $reportExit; run = $runExit }
 ```
 
-Inspect all seven coverage rows and issues in both reports. An exit of `3` can be appropriate for denied fields, but unexplained failures or systematic missing sources are release defects to investigate, not automatic passes. Confirm the saved snapshot reloads, JSON and HTML refer to the matching snapshot, the log exists, and re-running without `--overwrite` refuses existing output without changing its bytes. The separate `run` command performs a new collection, so its snapshot ID and ambient inventory will differ from the preceding `collect`.
+Inspect all nine coverage rows and issues in both reports. An exit of `3` can be appropriate for denied fields, but unexplained failures or systematic missing sources are release defects to investigate, not automatic passes. Confirm the saved snapshot reloads, JSON and HTML refer to the matching snapshot, the log exists, and re-running without `--overwrite` refuses existing output without changing its bytes. The separate `run` command performs a new collection, so its snapshot ID and ambient inventory will differ from the preceding `collect`.
 
-Record locally for every run: date, source commit, wheel version/hash, Windows edition/build, Python version/bitness, PowerShell version, actual captured elevation, whether the collecting identity changed, command exits, seven collector statuses/counts, and reviewed limitations. Share only a reviewed summary; real evidence contains identity and command data.
+Record locally for every run: date, source commit, wheel version/hash, Windows edition/build, Python version/bitness, PowerShell version, actual captured elevation, whether the collecting identity changed, command exits, nine collector statuses/counts, and reviewed limitations. Share only a reviewed summary; real evidence contains identity and command data.
 
 | Environment | Recorded coverage |
 |---|---|

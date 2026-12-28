@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 — 2026-12-27
 
 - Add SHA-256, size and path for the program files behind running processes, Run keys, Startup folders, services and scheduled tasks. Files are read, never run or changed. Each file that was not read has a reason.
 - Add `--skip-file-check` to `collect` and `run`. Without it, both commands first print that reading program files can make antivirus software react.
@@ -14,6 +14,7 @@
 - Shorten very long lists of artifacts, PIDs, processes and connections in the console and HTML findings. The JSON report has all of them.
 - Change the ruleset version to `1.2.0`. Finding IDs stay the same for the same evidence.
 - Add a coverage line, a Files section and the SHA-256 of referenced processes to the reports. The outcome "finished, some checks not run" is new, for investigations where nothing failed but not every check was run.
+- Change what exit codes 0 and 3 cover. `3` is now also returned when the file check is skipped or stopped, when an error kept a program file from being read, and when Defender's records could not be read. `0` means that nothing failed; the report says if some checks were not run.
 - Change the snapshot schema to `1.1` and the analysis schema to `1.2`. Older snapshots and analysis reports still validate. Reports on older snapshots say that files were not checked and Defender's records were not read.
 - Mark wrapped console rows with `>`, in the process tree too, so continued text is easy to tell from a new report line.
 - Show control and invisible characters as codes everywhere in the HTML report, as the console and JSON evidence blocks already do.

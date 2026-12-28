@@ -79,6 +79,36 @@ def test_finding_ids_are_stable_across_releases(sample):
     assert {finding.rule_id: str(finding.finding_id) for finding in result.findings} == FINDING_IDS[sample]
 
 
+TITLES = {
+    'IRS-P003': 'Office program started PowerShell',
+    'IRS-P004': 'Office program started a command shell',
+    'IRS-P005': 'Office program started a script host',
+    'IRS-P008': 'Certutil used with a download command',
+    'IRS-P009': 'Rundll32 given JavaScript to run',
+    'IRS-P010': 'Regsvr32 given a remote script',
+    'IRS-R001': 'Startup entry runs a program from a user folder',
+}
+
+
+def test_reports_show_the_plain_finding_titles():
+    from io import StringIO
+    from rich.console import Console
+    from irsnapshot.analyzers.engine import analyze_snapshot
+    from irsnapshot.models import InvestigationReport
+    from irsnapshot.reporting.console import render_console
+    from irsnapshot.reporting.html_report import render_html
+    snapshot = load_snapshot(SAMPLES / 'review.snapshot.json')
+    report = InvestigationReport(snapshot=snapshot, analysis=analyze_snapshot(snapshot))
+    found = {finding.rule_id: finding.title for finding in report.analysis.findings}
+    assert {rule_id: found[rule_id] for rule_id in TITLES} == TITLES
+    output = StringIO()
+    render_console(report, Console(file=output, width=200))
+    rendered = render_html(report)
+    for rule_id, title in TITLES.items():
+        assert f'{title} (' in next(line for line in output.getvalue().splitlines() if line.startswith(f'{rule_id} ['))
+        assert f'{title}<' in rendered
+
+
 def test_review_sample_shows_the_decoded_command_only_as_its_own_evidence():
     import json
     from irsnapshot.analyzers.engine import analyze_snapshot

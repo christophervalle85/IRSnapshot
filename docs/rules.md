@@ -113,7 +113,7 @@ A tag means the matched pattern is associated with that technique. It never mean
 | IRS-R002 | T1053.005 Scheduled Task | 1. Review the task's author, triggers and account. 2. Inspect the target file. 3. Check task history for past runs. |
 | IRS-R003 | T1543.003 Windows Service | 1. Identify the product that installed it. 2. Check the file's signature and folder permissions. 3. Review the service account and start type. |
 | IRS-F001 | none | 1. Take the PC off the network. 2. Keep the file and do not open it. 3. Check where the list came from. |
-| IRS-D001 | none | 1. Open Windows Security and review Protection history. 2. Run a full scan or a Microsoft Defender Offline scan. 3. Check whether the listed files still exist. Do not open them. |
+| IRS-D001 | none | 1. Open Windows Security and review Protection history. 2. If Defender is also set to allow this malware, undo that first, see IRS-D003. While it is allowed, a scan may not remove it. 3. Run a full scan or a Microsoft Defender Offline scan. 4. Check whether the listed files still exist. Do not open them. |
 | IRS-D002 | none | 1. Find out how it arrived, for example a download, an email or a USB drive. 2. Check whether the same malware was detected more than once. 3. Review the startup entries for anything it left behind. |
 | IRS-D003 | none | 1. Find out who allowed it and why. Event 5007 in the Defender event log shows when the setting changed. If there is no such event, check whether a policy sets it. 2. If nobody meant to allow it, undo the setting and run a full scan. 3. Check whether the malware is on this PC, even if the scan finds nothing. Do not open it. 4. If only an ID is shown, look up its name in PowerShell with Get-MpThreatCatalog -ThreatID and that number. |
 

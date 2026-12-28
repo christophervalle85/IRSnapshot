@@ -1,5 +1,6 @@
 """Microsoft Defender's records: collecting, judging, findings, reports and commands."""
 from datetime import UTC, datetime, timedelta
+import html
 import io
 import json
 from pathlib import Path
@@ -545,8 +546,8 @@ def test_html_links_the_section_to_its_findings(data):
     assert '2 detections on record, 1 not confirmed as removed.' in section
     article = page.split('<article id="finding-', 1)[1].split('<section', 1)[0]
     assert '<dt>Status</dt><dd>Blocked</dd>' in article and '<summary>3 more</summary>' in article
-    assert 'Evidence · threat_name' not in page
-    assert page.count('<h4><code>Made:Up/Example</code></h4>') == 2
+    assert 'Name that Defender gives this malware.' not in article
+    assert page.count('<dt>Malware name</dt><dd><code>Made:Up/Example</code></dd>') == 2
 
 
 @pytest.mark.parametrize('options,judged', [
@@ -555,6 +556,17 @@ def test_html_links_the_section_to_its_findings(data):
 def test_html_says_no_findings_only_for_complete_records(data, options, judged):
     page = render_html(report_for(add_defender(data, **options)))
     assert ('No Defender findings.' in page, 'No findings could be made from these records.' in page) == (judged, not judged)
+
+
+@pytest.mark.parametrize('options,expected', [
+    ({'service': 'stopped', **NOT_READ, **NOTHING}, "Microsoft Defender's records were not read"),
+    ({'elevated': False}, "Microsoft Defender's records may be incomplete")])
+def test_html_summary_names_missing_defender_records(data, options, expected):
+    report = report_for(add_defender(data, **options))
+    summary = html.unescape(render_html(report).split('<section id="summary">', 1)[1].split('</section>', 1)[0])
+    assert report_outcome(report) == 'limited'
+    assert '<p>No evidence source failed, but ' in summary and expected in summary
+    assert 'so findings may be missing.' in summary and 'evidence sources were read' not in summary
 
 
 def test_html_of_an_old_snapshot_says_it_predates_the_check(snapshot_data):
@@ -686,8 +698,8 @@ def test_allowed_threats_in_the_reports(data):
     assert 'Name not available (threat ID 5) Defender is set to: allow; threat ID: 5' in text
     assert 'N' * 200 + '... (cut here)' in text and 'N' * 201 not in text
     assert 'Name-11' in text and 'Name-12' not in text and 'and 3 more in the JSON and HTML reports' in text
-    assert 'action_id =' not in text and 'Evidence · action_id' not in page
-    assert '<dt>Action</dt><dd>Take no action</dd>' in page and '<summary>3 more</summary>' in page
+    assert 'action_id =' not in text and '<code>action_id</code>' not in page
+    assert "<dt>Defender's setting</dt><dd>Take no action</dd>" in page and '<summary>3 more</summary>' in page
     section = page.split('<section id="defender">', 1)[1].split('</section>', 1)[0]
     ident = findings(report)['IRS-D003'].finding_id
     assert f'href="#finding-{ident}"' in section and '<code>Every threat of level severe</code> and 7 more' in section

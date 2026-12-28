@@ -166,10 +166,9 @@ def _evaluate_r001(context: AnalysisContext):
                 artifact_ids=[entry.artifact_id],
                 evidence=evidence,
                 description=(
-                    "A Run-key command has an explicit executable or supported script "
-                    "target in a conventional user-writable location identified from "
-                    "captured roots. This is a lexical heuristic; legitimate logon "
-                    "software can use the same locations."
+                    "A Run key is set to start a program or script from a folder that users can "
+                    "normally write to. Legitimate software that starts at logon uses the "
+                    "same folders. Only the path was checked, not the folder's permissions."
                 ),
             )
         )
@@ -259,10 +258,9 @@ def _evaluate_r002(context: AnalysisContext):
                 artifact_ids=[task.artifact_id],
                 evidence=evidence,
                 description=(
-                    "One or more scheduled-task actions have an explicit executable or "
-                    "supported script target in conventional AppData or TEMP locations "
-                    "identified from captured roots. This is a lexical heuristic; "
-                    "legitimate per-user automation can use these locations."
+                    "A scheduled task is set to start a program or script from AppData or TEMP. "
+                    "Legitimate per-user automation uses these folders too. Only the path "
+                    "was checked, not the folder's permissions."
                 ),
             )
         )
@@ -326,11 +324,10 @@ def _evaluate_r003(context: AnalysisContext):
                 artifact_ids=[service.artifact_id],
                 evidence=evidence,
                 description=(
-                    "A service command's explicit executable is in a conventional "
-                    "user-writable location identified from captured roots. This lexical "
-                    "heuristic does not establish an exploitable ACL or malicious "
-                    "service; development tools and per-user service software are "
-                    "plausible benign explanations."
+                    "A service is set to run a program from a folder that users can normally write "
+                    "to. Development tools and per-user software do this legitimately. Only "
+                    "the path was checked. This does not show that the folder's permissions "
+                    "are weak or that the service is malicious."
                 ),
             )
         )

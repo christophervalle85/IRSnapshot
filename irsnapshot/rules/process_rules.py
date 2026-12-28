@@ -183,8 +183,8 @@ def _p001(context: AnalysisContext):
         context,
         P001,
         lambda option: option.name == "encodedcommand" and option.value is not None,
-        "A PowerShell host EncodedCommand option obscures casual inspection of the command. "
-        "Legitimate automation can also use encoded commands, so review the surrounding workflow.",
+        "PowerShell was given an encoded command, which cannot be read at a glance. Legitimate "
+        "automation also uses encoded commands, so check what started it and why.",
         extra_evidence=decoded_command,
     )
 
@@ -196,9 +196,12 @@ def _p002(context: AnalysisContext):
         lambda option: option.name == "windowstyle"
         and option.value is not None
         and option.value.casefold() == "hidden",
-        "A PowerShell host explicitly requested a hidden window. Legitimate background "
-        "automation also uses hidden windows, so this is a review hint rather than a verdict.",
+        "PowerShell was told to hide its window. Legitimate background automation does this too, "
+        "so this is a reason to look closer, not a verdict.",
     )
+
+
+_OFFICE_LIMIT = "Office was recognized by file name only, so this does not verify the publisher"
 
 
 def _office_child_findings(
@@ -282,9 +285,9 @@ def _p003(context: AnalysisContext):
         context,
         P003,
         _POWERSHELL,
-        "A recognized Office basename directly parented a PowerShell host with a temporally "
-        "consistent link. Legitimate Office automation can do this; basename evidence does "
-        "not verify the publisher or establish exploitation.",
+        "An Office program started PowerShell, according to the parent process and start times "
+        f"that Windows reported. Legitimate Office automation can do this. {_OFFICE_LIMIT} or "
+        "prove an attack.",
     )
 
 
@@ -293,9 +296,9 @@ def _p004(context: AnalysisContext):
         context,
         P004,
         frozenset(("cmd",)),
-        "A recognized Office basename directly parented cmd.exe with a temporally consistent "
-        "link. Legitimate Office automation can launch a shell; basename evidence does not "
-        "verify the publisher or establish exploitation.",
+        "An Office program started a command prompt (cmd.exe), according to the parent process and "
+        f"start times that Windows reported. Legitimate Office automation can do this. {_OFFICE_LIMIT} "
+        "or prove an attack.",
     )
 
 
@@ -304,9 +307,9 @@ def _p005(context: AnalysisContext):
         context,
         P005,
         frozenset(("wscript", "cscript")),
-        "A recognized Office basename directly parented a Windows script host with a "
-        "temporally consistent link. Legitimate scripted workflows exist; basename evidence "
-        "does not verify the publisher or characterize script contents.",
+        "An Office program started a Windows script host, according to the parent process and start "
+        f"times that Windows reported. Legitimate scripts are started this way too. {_OFFICE_LIMIT} or "
+        "show what the script does.",
     )
 
 
@@ -366,8 +369,8 @@ def _p006(context: AnalysisContext):
         context,
         P006,
         lambda assessment: assessment.category == "temp",
-        "The captured executable path is in an identified TEMP directory. Installers and "
-        "updaters commonly execute there, so the location warrants review but is not a trust conclusion.",
+        "The program runs from a TEMP folder. Installers and updaters often do this, so the "
+        "location is a reason to look closer. It does not show whether the program can be trusted.",
     )
 
 
@@ -405,9 +408,9 @@ def _p007(context: AnalysisContext):
         context,
         P007,
         included,
-        "The captured executable is in AppData, outside the conventional Local AppData "
-        "Programs subtree and any more-specific TEMP classification. Legitimate per-user "
-        "applications commonly use AppData; this lexical heuristic does not measure trust or ACLs.",
+        "The program runs from AppData, outside the usual Local AppData Programs folder and outside "
+        "TEMP. Legitimate per-user applications often use AppData. Only the path was checked, not "
+        "the folder's permissions or whether the program can be trusted.",
     )
 
 
@@ -492,9 +495,9 @@ def _p008(context: AnalysisContext):
                         explanation="Standalone HTTP(S) URLCache positional source after supported no-value flags.",
                     ),
                 ],
-                "Certutil combined -urlcache and forced retrieval with a standalone HTTP(S) "
-                "source. Legitimate certificate administration can fetch remote material, so "
-                "review the source and workflow.",
+                "Certutil was told to fetch a file from a web address (-urlcache with forced "
+                "retrieval). Legitimate certificate administration can do this, so review the "
+                "address and who ran the command.",
             )
         )
     return findings
@@ -522,9 +525,9 @@ def _p009(context: AnalysisContext):
                         explanation="The explicit script-oriented pattern occupies argv index 1.",
                     )
                 ],
-                "Rundll32 used an explicit JavaScript/mshtml RunHTMLApplication form. This "
-                "rule does not match a normal DLL/export invocation and does not interpret or "
-                "execute the later script data.",
+                "Rundll32 was started in a form that runs JavaScript through mshtml "
+                "(RunHTMLApplication). A normal DLL call does not match this rule. IRSnapshot did not "
+                "interpret or run the script.",
             )
         )
     return findings
@@ -569,8 +572,9 @@ def _p010(context: AnalysisContext):
                         explanation="A separate target token has the exact Windows basename scrobj.dll.",
                     ),
                 ],
-                "Regsvr32 combined a remote /i: argument with scrobj.dll. Normal local component "
-                "registration does not satisfy this form; the evidence still does not prove execution.",
+                "Regsvr32 was given a remote address (/i:) together with scrobj.dll, a form that can run "
+                "a remote script. Normal registration of a local component does not match this rule. "
+                "This does not prove that the script ran.",
             )
         )
     return findings

@@ -393,7 +393,7 @@ def test_p006_matches_only_an_executable_in_identified_temp(
     finding = _evaluate("IRS-P006", snapshot)[0]
 
     assert next(item for item in finding.evidence if item.field == "executable").value == process.executable
-    assert "captured temp root" in next(
+    assert "The path is inside the TEMP folder." in next(
         item for item in finding.evidence if item.field == "path_basis"
     ).value
     assert "installer" in finding.description.casefold()
@@ -754,6 +754,8 @@ RULE_GUIDANCE = {
         "Check where the list came from.")),
     "IRS-D001": (None, (
         "Open Windows Security and review Protection history.",
+        "If Defender is also set to allow this malware, undo that first, see IRS-D003. While it is allowed, a "
+        "scan may not remove it.",
         "Run a full scan or a Microsoft Defender Offline scan.",
         "Check whether the listed files still exist. Do not open them.")),
     "IRS-D002": (None, (

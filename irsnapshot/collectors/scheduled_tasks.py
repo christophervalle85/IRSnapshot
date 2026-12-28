@@ -7,7 +7,7 @@ from irsnapshot.models import CollectorName, ScheduledTaskArtifact
 
 def collect(context: CollectionContext):
     run = RunBuilder[ScheduledTaskArtifact](context, CollectorName.SCHEDULED_TASKS,
-        ['local scheduled task definitions and actions'])
+        ['scheduled tasks on this computer, and their actions'])
     response = context.windows.run_query(WindowsQuery.TASKS)
     if not isinstance(response, TasksResponse):
         run.issue('parse_error', 'task query returned the wrong response type')

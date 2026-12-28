@@ -8,7 +8,7 @@ _FIELDS = {'display_name': 'display_name', 'status': 'status', 'binpath': 'comma
 
 
 def collect(context: CollectionContext):
-    run = RunBuilder[ServiceArtifact](context, CollectorName.SERVICES, ['Windows service manager via psutil'])
+    run = RunBuilder[ServiceArtifact](context, CollectorName.SERVICES, ['Windows services'])
     try:
         iterator = iter(context.windows.service_iter())
     except Exception as exc:

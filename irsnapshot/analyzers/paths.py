@@ -217,6 +217,18 @@ def _contains(root: str, path: str) -> bool:
     return path == root or path.startswith(root.rstrip("\\") + "\\")
 
 
+_FOLDER_NAMES = {
+    "temp": "TEMP",
+    "appdata": "AppData",
+    "local_appdata": "Local AppData",
+    "profile": "user profile",
+    "startup": "Startup",
+    "common_startup": "shared Startup",
+    "windows": "Windows",
+}
+_PATH_ONLY = "Only the path was compared, not the folder's permissions."
+
+
 def _root_matches(context: PathContext, path: str) -> list[_RootMatch]:
     matches: list[_RootMatch] = []
     for known in context.known_paths:
@@ -240,8 +252,7 @@ def _root_matches(context: PathContext, path: str) -> list[_RootMatch]:
                     category=category,
                     confidence="known_root",
                     basis=(
-                        f"The normalized path is within a captured {known.kind} root; "
-                        "this is a lexical location hint, not an ACL or trust decision."
+                        f"The path is inside the {_FOLDER_NAMES[known.kind]} folder. {_PATH_ONLY}"
                     ),
                 )
             )
@@ -255,7 +266,7 @@ def _root_matches(context: PathContext, path: str) -> list[_RootMatch]:
                 (ntpath.join(root, "appdata", "roaming"), "appdata"),
                 (ntpath.join(root, "appdata", "locallow"), "appdata"),
             )
-            source = "profile"
+            source = "user profile"
         elif known.kind == "windows":
             conventional = ((ntpath.join(root, "temp"), "temp"),)
             source = "Windows"
@@ -267,9 +278,8 @@ def _root_matches(context: PathContext, path: str) -> list[_RootMatch]:
                         category=category,
                         confidence="conventional_pattern",
                         basis=(
-                            f"The normalized path follows a conventional {category} "
-                            f"location under a captured {source} root; this is a lexical "
-                            "hint, not an ACL or trust decision."
+                            f"The path is where the {_FOLDER_NAMES[category]} folder usually is, inside the "
+                            f"{source} folder. {_PATH_ONLY}"
                         ),
                     )
                 )

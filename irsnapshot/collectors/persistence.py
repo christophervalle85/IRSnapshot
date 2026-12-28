@@ -26,9 +26,9 @@ def _projected_command(executable: str | None, arguments: str | None) -> str | N
 def collect(context: CollectionContext, services: list[ServiceArtifact],
             tasks: list[ScheduledTaskArtifact]):
     run = RunBuilder[PersistenceArtifact](context, CollectorName.PERSISTENCE,
-        ['HKCU/HKLM Run keys in 32/64-bit registry views',
-         'current/common Startup folders and shortcut metadata; projected commands from structured shortcut fields',
-         'collected services', 'every collected scheduled task action; projected commands from structured action fields'])
+        ['Run keys of the account that ran the collection and of the computer, in 32-bit and 64-bit views',
+         'the Startup folder of that account and the shared one, and the commands of their shortcuts',
+         'commands of the collected services and scheduled tasks'])
     try:
         response = context.windows.read_run_values(context.collector_sid)
         if not isinstance(response, RunResponse):

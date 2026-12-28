@@ -2,9 +2,30 @@
 
 Dated results below describe the environments and source revisions actually exercised. Earlier platform status is superseded by later execution records.
 
-## Version 1.2.0 — validation pending
+## Version 1.2.0 verification — 2026-12-27
 
-Version 1.2.0 adds the Microsoft Defender and file sources, four rules, the known-malware list and a new report layout. The Windows workflow passed on each pull request with these changes. The release commit has not been validated yet, and its results will be added here. The records below are for earlier versions. Versions 1.0.0 and 1.1.0 had seven sources and thirteen rules.
+New tests cover file fingerprints, the known-malware list, Microsoft Defender's records, the three outcomes, Ctrl+C during the file check, wide characters in the console and the new report layout.
+
+The Windows workflow ran on commit `7986847ce3bfec10c80a756e4d7ecb87c671aae6`, after merge to `main`. [The run](https://github.com/christophervalle85/IRSnapshot/actions/runs/52208204800) passed on both matrix entries:
+
+| Check | Python 3.12.10 | Python 3.15.3 |
+|---|---|---|
+| Platform | Windows Server 2025 x64, build 26100, elevated | Same |
+| Runner image | `windows-2025-vs2026`, `20261213.340.1` | Same |
+| Portable suite | 1546 passed, 2 skipped, 7 live tests deselected | Same |
+| Fresh wheel, dependency and synthetic installation checks | Passed | Passed |
+| Installed-wheel live tests | 7 passed | 7 passed |
+| Real `collect` and `run` exits | 3 (partial) | 3 (partial) |
+| System, network, users, services, tasks, persistence, Defender, files | All eight sources `ok`, no issues | Same |
+| Processes | Partial: 4 access-denied issues | Same |
+
+The file check read 136 to 140 files in these collections and listed 330 entries that were not read, most of them service DLLs and COM tasks. On this machine Defender's real-time protection was off and its history was empty, so the run does not cover a computer with detections. The Defender findings are tested with invented records and the malware sample.
+
+The two skipped cases build packages and require setuptools, which the workflow's test environment does not install. On macOS ARM64 with Python 3.12.16 the portable suite records 1517 passed, 31 skipped because they need Windows PowerShell, and 7 live tests deselected. A wheel built there from the same commit was installed into a separate environment and passed `scripts/verify_install.py`.
+
+The sample reports in `portfolio-demo/` were generated with that installed wheel. Finding IDs for the benign, review and partial samples match those produced by 1.1.0.
+
+Windows 10/11 x64 desktop sessions remain unverified.
 
 ## Version 1.1.0 verification — 2026-12-26
 
@@ -25,7 +46,7 @@ The Windows workflow ran on commit `fecfb13ddc9a4e800c75644cb5e228ced3a09629`, a
 
 The two skipped cases build packages and require setuptools, which the workflow's test environment does not install. On macOS ARM64 with Python 3.12.16 the portable suite records 716 passed and 3 live tests deselected. A wheel built there from the same commit was installed into a separate environment and passed `scripts/verify_install.py`.
 
-The sample reports in `portfolio-demo/` were generated with that installed wheel. Finding IDs for all three samples match those produced by 1.0.0.
+The sample reports published with 1.1.0 were generated with that installed wheel. Finding IDs for all three samples match those produced by 1.0.0.
 
 Windows 10/11 x64 desktop sessions remain unverified, and decoded text has not been checked against Windows PowerShell 5.1 itself.
 

@@ -1,6 +1,6 @@
 # Interpretation and operational limits
 
-IRSnapshot implements local Windows evidence collection, offline analysis, standalone HTML reports, and investigation orchestration. It is a point-in-time triage tool, not an EDR, antivirus, continuous monitor, remediation tool, or forensic acquisition system. Windows collectors have fixture tests and passing hosted Windows Server live validation; Windows 10/11 x64 ordinary/elevated desktop validation is deferred and is not part of the verified environment for any version so far. Validation of 1.2.0 is pending.
+IRSnapshot implements local Windows evidence collection, offline analysis, standalone HTML reports, and investigation orchestration. It is a point-in-time triage tool, not an EDR, antivirus, continuous monitor, remediation tool, or forensic acquisition system. Windows collectors have fixture tests and passing hosted Windows Server live validation; Windows 10/11 x64 ordinary/elevated desktop validation is deferred and is not part of the verified environment for any version so far.
 
 ## Snapshot scope
 

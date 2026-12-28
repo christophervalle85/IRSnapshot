@@ -39,14 +39,14 @@ Use a new output path, or explicitly pass `--overwrite` to replace an existing r
 
 ## Validation status
 
-These results are for version 1.1.0. Validation of 1.2.0 is pending.
+These results are for version 1.2.0.
 
 | Area | Recorded result |
 |---|---|
-| Portable behavior | 716 tests passed on macOS. On Windows Server, 714 passed and 2 were skipped because they need setuptools. |
-| Installed Windows commands | Clean-wheel installation and 3 live tests passed per Python version, including all four commands. |
+| Portable behavior | 1517 tests passed on macOS, and 31 were skipped because they need Windows PowerShell. On Windows Server, 1546 passed and 2 were skipped because they need setuptools. |
+| Installed Windows commands | Clean-wheel installation and 7 live tests passed per Python version, including all four commands. |
 | Native Windows environment | Elevated Windows Server 2025 x64; Python 3.12.10 and 3.15.3. |
-| Synthetic reports | Benign/review/partial samples produce 0/13/11 findings. |
+| Synthetic reports | Benign/review/partial/malware samples produce 0/13/11/4 findings. |
 | Windows 10/11 x64 desktop sessions | Ordinary and elevated desktop sessions are deferred and remain unverified. |
 
 During 1.0.0 validation, native execution exposed a LocalAccounts module-import defect. A failing regression established the cause before correction; the final Windows matrix passed after the query switched to the trusted absolute module directory. In those reported CLI captures, system, network, users, services, scheduled tasks, and persistence succeeded. Four process-access denials remained explicitly partial.

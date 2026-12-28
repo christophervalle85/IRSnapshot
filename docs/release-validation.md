@@ -1,6 +1,6 @@
 # Release validation
 
-Version `1.0.0` completed the four-command triage workflow and release packaging. Version `1.1.0` adds decoded PowerShell text, ATT&CK tags and next steps. Validation of version `1.2.0` is pending; the results on this page are for the earlier versions. Native verification covers elevated Windows Server 2025 x64. Windows 10/11 x64 desktop checks are deferred and do not block either release. The [testing record](testing.md) contains observed results. A workflow file or a checklist alone is not evidence that a platform passed.
+Version `1.0.0` completed the four-command triage workflow and release packaging. Version `1.1.0` adds decoded PowerShell text, ATT&CK tags and next steps. Version `1.2.0` adds file fingerprints, comparison with a known-malware list, Microsoft Defender's records and a new report layout. Native verification covers elevated Windows Server 2025 x64. Windows 10/11 x64 desktop checks are deferred and do not block these releases. The [testing record](testing.md) contains observed results. A workflow file or a checklist alone is not evidence that a platform passed.
 
 ## Automated Windows checks
 
@@ -17,6 +17,8 @@ The final corrected-source run verified `de3566d7bce357e9e153ae35f50dabf29e9a842
 A later run, on December 26, 2026, verified `8ae3c666bc56fbfcacdd81e06ee4f6a861ee6e33` on Python 3.12.10 and 3.15.3. Its application code is identical to version 1.0.0. Each job passed 563 portable cases with 1 skipped, clean-wheel validation and all 3 live tests, with the same partial process coverage and exit 3.
 
 The version 1.1.0 run, also on December 26, 2026, verified `fecfb13ddc9a4e800c75644cb5e228ced3a09629` on the same Python versions. Each job passed 714 portable cases with 2 skipped, clean-wheel validation and all 3 live tests, with the same partial process coverage and exit 3. Results are in [testing.md](testing.md).
+
+The version 1.2.0 run, on December 27, 2026, verified `7986847ce3bfec10c80a756e4d7ecb87c671aae6` on the same Python versions. Each job passed 1546 portable cases with 2 skipped, clean-wheel validation with all four samples and all 7 live tests, again with partial process coverage and exit 3.
 
 ## Reproduce a clean wheel check
 

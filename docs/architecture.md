@@ -1,6 +1,6 @@
 # Architecture and implementation
 
-Status: version 1.0.0 completed the four-command application and M6 release packaging. Version 1.1.0 adds decoded PowerShell text, ATT&CK tags and next steps. Version 1.2.0 adds file fingerprints, comparison with a known-malware list, Microsoft Defender's records and a new report layout; its validation is pending. Windows 10/11 desktop validation is deferred; the verified native environment is elevated Windows Server 2025 x64. See README and testing.md for current capabilities and verification.
+Status: version 1.0.0 completed the four-command application and M6 release packaging. Version 1.1.0 adds decoded PowerShell text, ATT&CK tags and next steps. Version 1.2.0 adds file fingerprints, comparison with a known-malware list, Microsoft Defender's records and a new report layout. Windows 10/11 desktop validation is deferred; the verified native environment is elevated Windows Server 2025 x64. See README and testing.md for current capabilities and verification.
 
 ## 1. Scope and approach
 

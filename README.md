@@ -59,7 +59,7 @@ Windows PowerShell:
 
 - IRSnapshot is a triage tool, not an EDR, antivirus or background agent. A finding is a reason to look, not a malware verdict, and no findings does not mean a host is clean.
 - The malware checks only know what your list and Defender know. A changed copy of a file has another SHA-256, so no match does not mean a file is safe. DLLs, drivers, the memory of running programs and other accounts' startup entries are not checked.
-- Collection targets Windows 10/11 x64 with 64-bit Python and Windows PowerShell 5.1. The recorded Windows runs are on Windows Server 2025 x64 with administrator rights. The newest is for version 1.1.0; the [validation of 1.2.0](docs/testing.md) is pending. Windows 10/11 x64 desktop sessions and ordinary-user behavior have not been verified, and neither has a complete run on a PC with a real Defender detection.
+- Collection targets Windows 10/11 x64 with 64-bit Python and Windows PowerShell 5.1. The recorded Windows runs are on Windows Server 2025 x64 with administrator rights. The [testing record](docs/testing.md) has the results. Windows 10/11 x64 desktop sessions and ordinary-user behavior have not been verified, and neither has a complete run on a PC with a real Defender detection.
 - Real snapshots and reports can contain usernames, paths, addresses, command lines and startup commands. Decoded PowerShell can contain passwords. Review them before sharing.
 - Samples check that the rules behave as written. They do not measure detection accuracy.
 

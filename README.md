@@ -102,12 +102,12 @@ Collection is read-only and never asks for elevation. It reads the machine-wide 
 
 ## Download
 
-The latest release is [v1.1.0](https://github.com/christophervalle85/IRSnapshot/releases/tag/v1.1.0): a wheel, a source archive and a sample-report demo. Verify downloads with the supplied `SHA256SUMS.txt`. It does not have the malware checks or the current report layout; for those, install from the repository as shown above.
+The latest release is [v1.2.0](https://github.com/christophervalle85/IRSnapshot/releases/tag/v1.2.0): a wheel, a source archive and a sample-report demo. Verify downloads with the supplied `SHA256SUMS.txt`.
 
 To install the downloaded wheel with Python 3.12 or newer:
 
 ```powershell
-py -3.12 -m pip install .\irsnapshot-1.1.0-py3-none-any.whl
+py -3.12 -m pip install .\irsnapshot-1.2.0-py3-none-any.whl
 irsnapshot --version
 ```
 

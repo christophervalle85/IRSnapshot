@@ -101,8 +101,8 @@ Record locally for every run: date, source commit, wheel version/hash, Windows e
 
 ## Release artifacts
 
-Versions `1.0.0` and `1.1.0` each ship an installable wheel, a source ZIP, and a synthetic demonstration ZIP with SHA-256 checksums. The source archive includes tests, examples, documentation, and snapshots. The wheel includes the HTML template. Real endpoint evidence is excluded.
+Versions `1.0.0`, `1.1.0` and `1.2.0` each ship an installable wheel, a source ZIP, and a synthetic demonstration ZIP with SHA-256 checksums. The source archive includes tests, examples, documentation, and snapshots. The wheel includes the HTML template. Real endpoint evidence is excluded.
 
 Release verification includes the portable test suite, a fresh wheel installation, dependency integrity, isolated installed-command checks, synthetic output validation, and archive/source comparisons. Historical native Windows evidence is dated in [testing.md](testing.md); it is not relabeled as a new Windows execution when version metadata or documentation changes.
 
-Follow-up work is tracked in [repository issues](https://github.com/christophervalle85/IRSnapshot/issues). The earlier `0.5.0` artifacts remain historical releases.
+Follow-up work is tracked in [repository issues](https://github.com/christophervalle85/IRSnapshot/issues).

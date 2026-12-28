@@ -35,7 +35,7 @@ def test_report_analyzes_offline_and_protects_existing_output(tmp_path, monkeypa
     assert '[red]report\\x7f.html' in result.output
     assert '\x7f' not in result.output and '\x1b' not in result.output
     before = output.read_bytes()
-    assert 'IRSnapshot analyst report' in before.decode()
+    assert '<h1>Host Investigation Report</h1>' in before.decode()
     assert runner.invoke(app, args).exit_code == 1
     assert output.read_bytes() == before
     assert runner.invoke(app, [*args, '--overwrite']).exit_code == code
@@ -160,7 +160,7 @@ def test_run_incomplete_analysis_publishes_partial_report(tmp_path, monkeypatch)
     result = runner.invoke(app, ['run', '--output', str(tmp_path)])
     assert result.exit_code == 3, result.output
     assert 'partial investigation' in result.output and 'analysis incomplete' in result.output
-    assert 'Incomplete' in (tmp_path / 'report.html').read_text()
+    assert 'Some rules did not complete.' in (tmp_path / 'report.html').read_text()
     assert (tmp_path / 'snapshot.json').exists()
 
 

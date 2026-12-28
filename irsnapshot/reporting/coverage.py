@@ -279,6 +279,49 @@ def report_outcome(report: InvestigationReport) -> Literal['partial', 'limited',
     return 'complete'
 
 
+_UNFINISHED_DEFENDER = {
+    'real_time_off': 'the real-time protection of Microsoft Defender was off',
+    'passive': 'Microsoft Defender was only a backup to another antivirus',
+    'off': 'Microsoft Defender was turned off',
+    'not_installed': 'Microsoft Defender was not found',
+    'unknown': 'the state of Microsoft Defender could not be read',
+}
+
+
+def unfinished_text(report: InvestigationReport) -> str:
+    """Name what kept the outcome from being complete, or return an empty text."""
+    analysis, runs = report.analysis, report.snapshot.collector_runs
+    parts = []
+    if missing := sum(run.status != CollectionStatus.OK for run in runs):
+        parts.append(f'{missing} of {len(runs)} evidence sources {"was" if missing == 1 else "were"} not read completely')
+    if not analysis.complete:
+        parts.append('part of the analysis did not finish')
+    files, defender, listed = analysis.file_check, analysis.defender_check, analysis.malware_list
+    if files is None or files.state != 'checked':
+        parts.append('program files were not checked')
+    elif not files.read:
+        parts.append('no program file was read')
+    elif files.not_read or files.sources_not_reached:
+        parts.append('some program files were not read')
+    if listed is None or listed.state != 'checked':
+        parts.append('no files were compared with a known-malware list')
+    elif listed.rows_rejected:
+        parts.append('part of the known-malware list could not be used')
+    if defender is None or defender.state == 'not_captured':
+        parts.append('Microsoft Defender was not checked')
+    else:
+        if defender.state != 'on':
+            parts.append(_UNFINISHED_DEFENDER[defender.state])
+        if defender.history != 'read' and defender.state != 'not_installed':
+            records = 'were not read' if defender.history == 'not_read' else 'may be incomplete'
+            parts.append(f"Microsoft Defender's records {records}")
+        if defender.state == 'on' and (defender.definitions_age_days is None
+                                       or defender.definitions_age_days > MAX_DEFINITIONS_AGE_DAYS):
+            parts.append("the age of Microsoft Defender's definitions is not known" if defender.definitions_age_days is None
+                         else "Microsoft Defender's definitions were old")
+    return ' and '.join(filter(None, (', '.join(parts[:-1]), parts[-1]))) if parts else ''
+
+
 def launcher_note(path: str | None) -> str | None:
     """Return a note when the file only starts other code, so its own hash says little."""
     name = ntpath.basename((path or '').strip('"')).lower().removesuffix('.exe')

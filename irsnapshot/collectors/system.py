@@ -8,7 +8,8 @@ _FIELDS = ('hostname', 'windows_version', 'architecture', 'boot_time',
 
 def collect(context: CollectionContext):
     run = RunBuilder[SystemInventory](context, CollectorName.SYSTEM,
-                                      ['local system facts', 'current security token', 'known paths'])
+                                      ['computer name, Windows version and times', 'the account that ran the collection, and its rights',
+                                       'locations of known folders'])
     reading = context.windows.system_reading()
     observed_at = context.clock()
     artifact_id = context.id_factory()

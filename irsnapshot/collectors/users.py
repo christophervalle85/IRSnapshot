@@ -7,7 +7,7 @@ from irsnapshot.models import CollectorName, UserArtifact
 
 def collect(context: CollectionContext):
     run = RunBuilder[UserArtifact](context, CollectorName.USERS,
-        ['current token', 'local accounts', 'direct Administrators members', 'psutil sessions'])
+        ['the account that ran the collection', 'local accounts', 'direct members of the Administrators group', 'signed-in sessions'])
     try:
         response = context.windows.run_query(WindowsQuery.USERS)
         if not isinstance(response, UsersResponse):

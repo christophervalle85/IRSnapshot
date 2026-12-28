@@ -32,8 +32,8 @@ def _evaluate_f001(context: AnalysisContext) -> list[Finding]:
             context, F001, artifact_ids=[*sources, *(file.artifact_id for file in files)], pids=running,
             evidence=[item for file in files for item in _evidence(file)],
             description=(
-                f'{_count(len(files), "file", "files")} with this SHA-256 found during collection. Used by '
-                f'{_count(len(running), "running process", "running processes")} and '
+                f'{_count(len(files), "file", "files")} with this SHA-256 {"was" if len(files) == 1 else "were"} found '
+                f'during collection, used by {_count(len(running), "running process", "running processes")} and '
                 f'{_count(len(sources) - len(running), "startup entry", "startup entries")}. '
                 'A program can have started from an earlier file at the same path. If this is a Windows file or '
                 'a program you know, check the list before acting.')))

@@ -28,7 +28,7 @@ def test_real_analysis_and_writers_preserve_original_snapshot(tmp_path, monkeypa
     assert load_snapshot(output / 'snapshot.json') == snapshot
     assert InvestigationReport.model_validate_json((output / 'analysis.json').read_bytes()) == report
     html = (output / 'report.html').read_text(encoding='utf-8')
-    assert ('Partial investigation' in html) == partial
+    assert ('This report is incomplete.' in html) == partial
     assert str(snapshot.snapshot_id) in html
     log = (output / 'irsnapshot.log').read_text(encoding='utf-8')
     assert 'UTC' in log and 'snapshot saved' in log.lower() and 'completed' in log.lower()

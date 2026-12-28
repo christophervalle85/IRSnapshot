@@ -130,6 +130,8 @@ D001 = Rule(
     evaluator=_evaluate_d001,
     next_steps=(
         'Open Windows Security and review Protection history.',
+        f'If Defender is also set to allow this malware, undo that first, see {DEFENDER_ALLOWED_RULE}. While it is '
+        'allowed, a scan may not remove it.',
         'Run a full scan or a Microsoft Defender Offline scan.',
         'Check whether the listed files still exist. Do not open them.',
     ),
@@ -137,7 +139,7 @@ D001 = Rule(
 
 D002 = Rule(
     rule_id=DEFENDER_REMOVED_RULE,
-    title='Malware already removed by Defender',
+    title='Defender recorded this malware as cleaned, quarantined or removed',
     severity=Severity.LOW,
     evaluator=_evaluate_d002,
     next_steps=(

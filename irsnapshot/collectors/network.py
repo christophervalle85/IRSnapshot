@@ -16,7 +16,7 @@ def _endpoint(raw):
 
 
 def collect(context: CollectionContext):
-    run = RunBuilder[NetworkConnection](context, CollectorName.NETWORK, ['psutil inet connections'])
+    run = RunBuilder[NetworkConnection](context, CollectorName.NETWORK, ['TCP and UDP connections, and listening ports'])
     for raw in context.windows.net_connections():
         observed_at = context.clock()
         try:

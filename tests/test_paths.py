@@ -36,7 +36,7 @@ def test_captured_temp_root_classifies_a_child_without_owner_filtering():
         category="temp",
         normalized_path=r"c:\users\ana\appdata\local\temp\tool.exe",
         confidence="known_root",
-        basis="The normalized path is within a captured temp root; this is a lexical location hint, not an ACL or trust decision.",
+        basis="The path is inside the TEMP folder. Only the path was compared, not the folder's permissions.",
         resolved_path=r"c:\USERS\ANA\AppData\Local\Temp\tool.exe",
     )
 
@@ -92,7 +92,7 @@ def test_longest_captured_root_wins():
 
     assert result.category == "appdata"
     assert result.confidence == "known_root"
-    assert "captured local_appdata root" in result.basis
+    assert result.basis == "The path is inside the Local AppData folder. Only the path was compared, not the folder's permissions."
 
 
 def test_temp_wins_when_captured_roots_tie():
@@ -112,7 +112,7 @@ def test_temp_wins_when_captured_roots_tie():
     assert result == reversed_result
     assert result.category == "temp"
     assert result.confidence == "known_root"
-    assert "captured temp root" in result.basis
+    assert result.basis == "The path is inside the TEMP folder. Only the path was compared, not the folder's permissions."
 
 
 def test_conflicting_equal_roots_are_unresolved_independent_of_capture_order():
@@ -170,8 +170,9 @@ def test_profile_root_enables_conventional_appdata_patterns(path, category):
 
     assert result.category == category
     assert result.confidence == "conventional_pattern"
-    assert "captured profile root" in result.basis
-    assert "ACL" in result.basis
+    folder = {"appdata": "AppData", "temp": "TEMP"}[category]
+    assert result.basis == (f"The path is where the {folder} folder usually is, inside the user profile folder. "
+                            "Only the path was compared, not the folder's permissions.")
 
 
 def test_windows_root_enables_conventional_temp_pattern():
@@ -181,7 +182,8 @@ def test_windows_root_enables_conventional_temp_pattern():
 
     assert result.category == "temp"
     assert result.confidence == "conventional_pattern"
-    assert "captured Windows root" in result.basis
+    assert result.basis == ("The path is where the TEMP folder usually is, inside the Windows folder. "
+                            "Only the path was compared, not the folder's permissions.")
 
 
 @pytest.mark.parametrize("kind", ["startup", "common_startup", "windows"])
@@ -192,7 +194,8 @@ def test_non_writable_semantic_roots_are_other_with_known_root_confidence(kind):
 
     assert result.category == "other"
     assert result.confidence == "known_root"
-    assert f"captured {kind} root" in result.basis
+    name = {"startup": "Startup", "common_startup": "shared Startup", "windows": "Windows"}[kind]
+    assert result.basis == f"The path is inside the {name} folder. Only the path was compared, not the folder's permissions."
 
 
 def test_owner_environment_value_overrides_global_case_insensitively():

@@ -12,7 +12,7 @@ _FIELDS = {
 
 
 def collect(context: CollectionContext):
-    run = RunBuilder[ProcessArtifact](context, CollectorName.PROCESSES, ['psutil process iterator'])
+    run = RunBuilder[ProcessArtifact](context, CollectorName.PROCESSES, ['running programs, with their command lines, users and start times'])
     seen: set[int] = set()
     try:
         iterator = iter(context.windows.process_iter())

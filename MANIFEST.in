@@ -1,4 +1,4 @@
 include docs/*.md docs/*.json
-recursive-include samples *.md *.json
+recursive-include samples *.md *.json *.txt
 recursive-include tests *.py
 recursive-include examples *.py

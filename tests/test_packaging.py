@@ -27,6 +27,7 @@ def test_source_package_leaves_out_nested_docs(tmp_path):
         shutil.copyfile(PROJECT_ROOT / name, project / name)
     for name in ('guide.md', 'data.json', 'local/notes.md', 'local/notes.json'):
         (project / 'docs' / name).write_text('{}', encoding='utf-8')
+    shutil.copytree(PROJECT_ROOT / 'samples', project / 'samples')
 
     subprocess.run(
         [sys.executable, '-c', "import setuptools.build_meta as b; b.build_sdist('out')"],
@@ -37,6 +38,8 @@ def test_source_package_leaves_out_nested_docs(tmp_path):
     with tarfile.open(archive) as package:
         names = {member.name.partition('/')[2] for member in package if member.isfile()}
     assert {name for name in names if name.startswith('docs/')} == {'docs/guide.md', 'docs/data.json'}
+    assert {name for name in names if name.startswith('samples/')} == {
+        f'samples/{path.name}' for path in (PROJECT_ROOT / 'samples').iterdir() if not path.name.startswith('.')}
 
 
 def test_versions_match():

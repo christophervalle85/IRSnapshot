@@ -1,6 +1,7 @@
 """Release checks must fail closed without exposing captured evidence."""
 from pathlib import Path
 import runpy
+import shutil
 import subprocess
 import sys
 
@@ -111,6 +112,16 @@ def test_script_rejects_editable_environment_before_validation(tmp_path):
     assert not list(tmp_path.iterdir())
 
 
+@pytest.mark.parametrize('missing,message', [('malware.snapshot.json', 'malware snapshots'),
+                                             ('known-malware-list.txt', 'known-malware list')])
+def test_synthetic_validation_needs_every_sample_file(tmp_path, missing, message):
+    samples = tmp_path / 'samples'
+    shutil.copytree(ROOT / 'samples', samples)
+    (samples / missing).unlink()
+    with pytest.raises(RuntimeError, match=message):
+        validator()['validate_samples'](samples, tmp_path)
+
+
 def test_synthetic_validation_writes_matching_outputs_without_modifying_samples(tmp_path):
     from irsnapshot.models import InvestigationReport
     from irsnapshot.storage import load_snapshot
@@ -118,7 +129,7 @@ def test_synthetic_validation_writes_matching_outputs_without_modifying_samples(
     samples = ROOT / 'samples'
     before = {sample.name: sample.read_bytes() for sample in samples.glob('*.snapshot.json')}
     validator()['validate_samples'](samples, tmp_path)
-    for sample, findings in [('benign', 0), ('review', 13), ('partial', 11)]:
+    for sample, findings in [('benign', 0), ('review', 13), ('partial', 11), ('malware', 4)]:
         report = InvestigationReport.model_validate_json((tmp_path / f'{sample}.analysis.json').read_bytes())
         assert report.snapshot == load_snapshot(samples / f'{sample}.snapshot.json')
         assert len(report.analysis.findings) == findings

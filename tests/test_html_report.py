@@ -666,7 +666,7 @@ def test_a_program_without_a_name_is_named_after_its_file(snapshot_data):
         process.update(name=None, executable=executable)
         summary = section(render_html(finding_with(report_for(SystemSnapshot.model_validate(snapshot_data)), ('state', 'x'))), 'summary')
         assert f'<code>{name} (PID {process["pid"]})</code>' in summary
-        # Every other section uses the same name.
+        # The sections built from process records use the same name.
         rendered = render(snapshot_data)
         for ident in ('ancestry', 'raw'):
             assert f'{name} (PID {process["pid"]})' in section(rendered, ident)
@@ -683,6 +683,16 @@ def test_connections_are_named_by_their_addresses(snapshot_data, fields, expecte
     base = {**snapshot_data['network'][0], 'family': 'ipv4', 'protocol': 'tcp', 'state': 'ESTABLISHED',
             'local': {'address': '127.0.0.1', 'port': 50000}, 'remote': {'address': '127.0.0.1', 'port': 443}}
     assert _connection(NetworkConnection.model_validate({**base, **fields})) == expected
+
+
+def test_the_full_path_of_a_scheduled_task_is_called_its_path():
+    # Windows collection stores the folder and the task's name together.
+    data = json.loads((ROOT / 'samples/review.snapshot.json').read_text())
+    task = data['scheduled_tasks'][0]
+    task['task_path'] = f'\\Examples\\{task["name"]}'
+    rendered = render(data)
+    assert f'<dt>Task path</dt><dd><code>\\Examples\\{task["name"]}</code></dd>' in section(rendered, 'findings')
+    assert 'Task folder' not in rendered
 
 
 def test_every_source_record_has_a_name(snapshot_data):

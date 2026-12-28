@@ -58,7 +58,7 @@ a,code { unicode-bidi:isolate; } code,pre { font:.85em/1.5 Consolas,Menlo,ui-mon
 <header><div class="identity"><strong>IRSnapshot</strong><span>Snapshot {{ snapshot.snapshot_id }}</span></div>
 <h1>Host Investigation Report</h1><p class="host">{{ snapshot.system.hostname if snapshot.system and snapshot.system.hostname else 'Computer name not captured' }}</p>
 <table class="record"><caption>Table 1. Report details</caption><tbody>
-<tr><th scope="row">Computer</th><td>{{ snapshot.system.hostname if snapshot.system and snapshot.system.hostname else 'Not captured' }}{% if snapshot.system and snapshot.system.windows_version %}, {{ snapshot.system.windows_version }}{% endif %}</td></tr>
+<tr><th scope="row">Computer</th><td>{{ snapshot.system.hostname if snapshot.system and snapshot.system.hostname else 'Not captured' }}{% if snapshot.system and snapshot.system.windows_version %}, {% if 'windows' not in snapshot.system.windows_version|lower %}Windows {% endif %}{{ snapshot.system.windows_version }}{% endif %}</td></tr>
 <tr><th scope="row">Evidence collected</th><td>{{ period }}</td></tr>
 <tr><th scope="row">Collection account</th><td>{% if snapshot.system and snapshot.system.collector_username %}{{ snapshot.system.collector_username }}, {{ {true: 'with administrator rights', false: 'without administrator rights', none: 'administrator rights not recorded'}[snapshot.system.elevated] }}{% else %}Not captured{% endif %}</td></tr>
 <tr><th scope="row">Tool versions</th><td>Collected with IRSnapshot <code>{{ snapshot.tool_version }}</code>, analyzed with ruleset {{ analysis.ruleset_version }}</td></tr></tbody></table>

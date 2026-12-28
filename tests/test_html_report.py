@@ -66,6 +66,16 @@ def test_sample_report_is_complete_static_and_deterministic(sample, partial, fin
         assert name in text
 
 
+@pytest.mark.parametrize('captured,shown', [('11 10.0.26200 SP0', 'Windows 11 10.0.26200 SP0'),
+                                            ('Windows 11', 'Windows 11')])
+def test_report_details_name_windows_once(snapshot_data, captured, shown):
+    # Windows collection stores the release and build without the word Windows.
+    from irsnapshot.reporting.html_report import render_html
+    snapshot_data['system'].update(hostname='EXAMPLE-PC', windows_version=captured)
+    rendered = render_html(report_for(SystemSnapshot.model_validate(snapshot_data)))
+    assert f'<th scope="row">Computer</th><td>EXAMPLE-PC, {shown}</td>' in rendered
+
+
 def test_untrusted_fields_issues_and_raw_task_service_evidence_are_literal(snapshot_data):
     from irsnapshot.reporting.html_report import render_html
     payload = '<script>alert(1)</script><img src="https://evil.invalid" onerror="x">'

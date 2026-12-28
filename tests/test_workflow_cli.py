@@ -22,7 +22,7 @@ def test_each_command_has_help(command):
     assert '--overwrite' in Text.from_ansi(result.output).plain
 
 
-@pytest.mark.parametrize('sample,code', [('benign', 0), ('review', 0), ('partial', 3)])
+@pytest.mark.parametrize('sample,code', [('benign', 0), ('review', 0), ('partial', 3), ('malware', 0)])
 def test_report_analyzes_offline_and_protects_existing_output(tmp_path, monkeypatch, sample, code):
     import irsnapshot.cli as cli
     monkeypatch.setattr(cli, 'collect_snapshot', lambda **options: pytest.fail('offline report collected endpoint'))
@@ -89,7 +89,7 @@ def test_report_bad_input_and_interruption(tmp_path, monkeypatch):
     assert not output.exists()
 
 
-@pytest.mark.parametrize('sample,code', [('benign', 0), ('review', 0), ('partial', 3)])
+@pytest.mark.parametrize('sample,code', [('benign', 0), ('review', 0), ('partial', 3), ('malware', 0)])
 def test_run_uses_real_analysis_and_writers(tmp_path, monkeypatch, sample, code):
     import irsnapshot.investigation as investigation
     snapshot = load_snapshot(ROOT / f'samples/{sample}.snapshot.json')

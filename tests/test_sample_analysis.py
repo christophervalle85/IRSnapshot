@@ -1,5 +1,5 @@
 """Published synthetic walkthroughs exercise the advertised rule and coverage outcomes."""
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import pytest
 
@@ -36,6 +36,55 @@ def test_partial_walkthrough_keeps_findings_without_claiming_missing_command_evi
     assert {finding.rule_id for finding in result.findings} == REVIEW_RULE_IDS - {'IRS-P001', 'IRS-P002'}
     assert len(result.findings) == 11
     assert not any(event.kind == 'boot' for event in result.timeline)
+
+
+# IDs of the malware walkthrough, first published with version 1.2.0.
+MALWARE_FINDING_IDS = {
+    'IRS-D001': 'f132de68-8870-51cc-a1f7-7a047f539fda',
+    'IRS-D003': 'f47cdd91-4a0d-53b3-8f9e-248873d5de5d',
+    'IRS-F001': '2e862f80-0748-5d65-97d5-d8219da9c570',
+    'IRS-D002': '6e02ba4d-d8cf-5ff7-8349-b1ba65589b08',
+}
+
+
+def test_malware_walkthrough_shows_list_and_defender_findings_and_no_others():
+    from irsnapshot.analyzers.engine import analyze_snapshot
+    from irsnapshot.malware_list import load_malware_list
+    from irsnapshot.models import InvestigationReport
+    from irsnapshot.reporting.coverage import report_outcome
+    snapshot = load_snapshot(SAMPLES / 'malware.snapshot.json')
+    listed = load_malware_list(SAMPLES / 'known-malware-list.txt')
+    for malware_list, rules, outcome in (
+            (listed, ['IRS-D001', 'IRS-D003', 'IRS-F001', 'IRS-D002'], 'complete'),
+            (None, ['IRS-D001', 'IRS-D003', 'IRS-D002'], 'limited')):
+        result = analyze_snapshot(snapshot, malware_list=malware_list)
+        assert result.complete is True and result.issues == []
+        assert [finding.rule_id for finding in result.findings] == rules
+        assert {finding.rule_id: str(finding.finding_id) for finding in result.findings} == {
+            rule_id: MALWARE_FINDING_IDS[rule_id] for rule_id in rules}
+        assert report_outcome(InvestigationReport(snapshot=snapshot, analysis=result)) == outcome
+
+
+@pytest.mark.parametrize('sample,label', [('benign', 'Synthetic'), ('review', 'Invented'), ('partial', 'Invented'),
+                                          ('malware', 'invented sample data, not a live collection')])
+def test_every_sample_says_that_it_is_invented(sample, label):
+    # Samples are also used on their own, without the README next to them.
+    runs = load_snapshot(SAMPLES / f'{sample}.snapshot.json').collector_runs
+    assert any(label in text for run in runs for text in run.scope)
+
+
+def test_malware_walkthrough_uses_only_invented_hashes():
+    # The samples README says how these are made, so nobody has to look them up.
+    from hashlib import sha256
+    from irsnapshot.malware_list import load_malware_list
+    invented = {file.path: sha256(f'IRSnapshot sample file: {PureWindowsPath(file.path).name}'.encode()).hexdigest()
+                for file in load_snapshot(SAMPLES / 'malware.snapshot.json').files}
+    assert {file.path: file.sha256 for file in load_snapshot(SAMPLES / 'malware.snapshot.json').files} == invented
+    listed = {invented['C:\\ProgramData\\ExampleVendor\\updater.exe'],
+              sha256(b'IRSnapshot sample list: second entry').hexdigest()}
+    malware_list = load_malware_list(SAMPLES / 'known-malware-list.txt')
+    assert (malware_list.accepted, malware_list.rejected) == (2, 0)
+    assert malware_list.find({*invented.values(), *listed}) == listed
 
 
 # Finding IDs published with version 1.0.0; the same evidence must keep them.

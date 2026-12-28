@@ -44,7 +44,8 @@ class Document(HTMLParser):
         self.text.append(data)
 
 
-@pytest.mark.parametrize('sample,partial,findings', [('benign', False, False), ('review', False, True), ('partial', True, True)])
+@pytest.mark.parametrize('sample,partial,findings', [('benign', False, False), ('review', False, True), ('partial', True, True),
+                                                     ('malware', False, True)])
 def test_sample_report_is_complete_static_and_deterministic(sample, partial, findings):
     from irsnapshot.reporting.html_report import render_html
     report = report_for(load_snapshot(ROOT / f'samples/{sample}.snapshot.json'))

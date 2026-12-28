@@ -18,7 +18,7 @@ def install_collection(monkeypatch, sample='benign'):
     return snapshot
 
 
-@pytest.mark.parametrize('sample,partial', [('benign', False), ('review', False), ('partial', True)])
+@pytest.mark.parametrize('sample,partial', [('benign', False), ('review', False), ('partial', True), ('malware', False)])
 def test_real_analysis_and_writers_preserve_original_snapshot(tmp_path, monkeypatch, sample, partial):
     from irsnapshot.investigation import run_investigation
     snapshot = install_collection(monkeypatch, sample)

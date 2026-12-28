@@ -137,22 +137,28 @@ def validate_html(path: Path) -> str:
 def validate_samples(samples: Path, destination: Path) -> None:
     """Exercise offline CLI publication and orchestration with synthetic data."""
     from irsnapshot.investigation import run_investigation
+    from irsnapshot.malware_list import load_malware_list
     from irsnapshot.models import InvestigationReport
     from irsnapshot.storage import load_snapshot
 
-    cases = [('benign', 0, 0), ('review', 13, 0), ('partial', 11, 3)]
+    hash_list = samples / 'known-malware-list.txt'
+    cases = [('benign', 0, 0, None), ('review', 13, 0, None), ('partial', 11, 3, None), ('malware', 4, 0, hash_list)]
     require({path.name for path in samples.glob('*.snapshot.json')} ==
-            {f'{name}.snapshot.json' for name, _, _ in cases},
-            'Sample set must contain exactly the benign, review and partial snapshots.')
+            {f'{name}.snapshot.json' for name, *_ in cases},
+            'Sample set must contain exactly the benign, review, partial and malware snapshots.')
+    require(hash_list.is_file(), 'Sample set must contain the known-malware list.')
     module = [sys.executable, '-X', 'utf8', '-I', '-m', 'irsnapshot']
-    for name, finding_count, exit_code in cases:
+    for name, finding_count, exit_code, listed in cases:
         sample = samples / f'{name}.snapshot.json'
         original = sample.read_bytes()
         snapshot = load_snapshot(sample)
+        malware_list = load_malware_list(listed) if listed else None
         json_output = destination / f'{name}.analysis.json'
         html_output = destination / f'{name}.html'
         for command, output in [('analyze', json_output), ('report', html_output)]:
             arguments = [command, str(sample), '--output', str(output)]
+            if listed:
+                arguments += ['--hash-list', str(listed)]
             run_command(module + arguments, cwd=destination, expected=exit_code)
             first = output.read_bytes()
             run_command(module + arguments, cwd=destination, expected=1)
@@ -169,21 +175,21 @@ def validate_samples(samples: Path, destination: Path) -> None:
         # Substitute only collection; installed analysis/publication/logging stays real.
         folder = destination / f'{name}-investigation'
         with patch('irsnapshot.investigation.collect_snapshot', return_value=snapshot):
-            result = run_investigation(folder)
+            result = run_investigation(folder, malware_list=malware_list)
             require(result == report, f'{name}: orchestration differs from standalone analysis.')
             require({path.name for path in folder.iterdir()} ==
                     {'snapshot.json', 'analysis.json', 'report.html', 'irsnapshot.log'},
                     f'{name}: orchestration did not publish exactly four artifacts.')
             prior = {path.name: path.read_bytes() for path in folder.iterdir()}
             try:
-                run_investigation(folder)
+                run_investigation(folder, malware_list=malware_list)
             except FileExistsError:
                 pass
             else:
                 raise RuntimeError(f'{name}: orchestration accepted an occupied output directory.')
             require(all((folder / artifact).read_bytes() == content for artifact, content in prior.items()),
                     f'{name}: rejected orchestration changed existing artifacts.')
-            require(run_investigation(folder, overwrite=True) == report,
+            require(run_investigation(folder, overwrite=True, malware_list=malware_list) == report,
                     f'{name}: overwritten orchestration changed analysis.')
         require(load_snapshot(folder / 'snapshot.json') == snapshot,
                 f'{name}: orchestration changed the captured snapshot.')

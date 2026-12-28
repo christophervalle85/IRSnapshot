@@ -453,17 +453,17 @@
     ]
   },
   "analysis": {
-    "schema_version": "1.1",
+    "schema_version": "1.2",
     "snapshot_id": "00000000-0000-0000-0000-0000000000c9",
-    "ruleset_version": "1.1.0",
+    "ruleset_version": "1.2.0",
     "complete": true,
     "findings": [
       {
         "finding_id": "4e656e63-016d-54d9-8eab-8cf38283c92a",
         "rule_id": "IRS-P003",
-        "title": "Office spawned PowerShell",
+        "title": "Office program started PowerShell",
         "severity": "high",
-        "description": "A recognized Office basename directly parented a PowerShell host with a temporally consistent link. Legitimate Office automation can do this; basename evidence does not verify the publisher or establish exploitation.",
+        "description": "An Office program started PowerShell, according to the parent process and start times that Windows reported. Legitimate Office automation can do this. Office was recognized by file name only, so this does not verify the publisher or prove an attack.",
         "artifact_ids": [
           "00000000-0000-0000-0000-000000000582",
           "00000000-0000-0000-0000-00000000058c"
@@ -520,9 +520,9 @@
       {
         "finding_id": "88ddbb83-0acb-5b9c-9010-e917391a380c",
         "rule_id": "IRS-P005",
-        "title": "Office spawned script host",
+        "title": "Office program started a script host",
         "severity": "high",
-        "description": "A recognized Office basename directly parented a Windows script host with a temporally consistent link. Legitimate scripted workflows exist; basename evidence does not verify the publisher or characterize script contents.",
+        "description": "An Office program started a Windows script host, according to the parent process and start times that Windows reported. Legitimate scripts are started this way too. Office was recognized by file name only, so this does not verify the publisher or show what the script does.",
         "artifact_ids": [
           "00000000-0000-0000-0000-000000000582",
           "00000000-0000-0000-0000-00000000058e"
@@ -582,9 +582,9 @@
       {
         "finding_id": "3a4512c4-5fe0-5eb3-bd68-64a17fab0bba",
         "rule_id": "IRS-P009",
-        "title": "Rundll32 JavaScript/mshtml form",
+        "title": "Rundll32 given JavaScript to run",
         "severity": "high",
-        "description": "Rundll32 used an explicit JavaScript/mshtml RunHTMLApplication form. This rule does not match a normal DLL/export invocation and does not interpret or execute the later script data.",
+        "description": "Rundll32 was started in a form that runs JavaScript through mshtml (RunHTMLApplication). A normal DLL call does not match this rule. IRSnapshot did not interpret or run the script.",
         "artifact_ids": [
           "00000000-0000-0000-0000-0000000005a1"
         ],
@@ -624,9 +624,9 @@
       {
         "finding_id": "87bd0b77-ac59-539a-a23f-7319bc845375",
         "rule_id": "IRS-P010",
-        "title": "Regsvr32 remote scriptlet form",
+        "title": "Regsvr32 given a remote script",
         "severity": "high",
-        "description": "Regsvr32 combined a remote /i: argument with scrobj.dll. Normal local component registration does not satisfy this form; the evidence still does not prove execution.",
+        "description": "Regsvr32 was given a remote address (/i:) together with scrobj.dll, a form that can run a remote script. Normal registration of a local component does not match this rule. This does not prove that the script ran.",
         "artifact_ids": [
           "00000000-0000-0000-0000-0000000005a2"
         ],
@@ -678,7 +678,7 @@
         "rule_id": "IRS-R003",
         "title": "Service executable in a user-writable directory",
         "severity": "high",
-        "description": "A service command's explicit executable is in a conventional user-writable location identified from captured roots. This lexical heuristic does not establish an exploitable ACL or malicious service; development tools and per-user service software are plausible benign explanations.",
+        "description": "A service is set to run a program from a folder that users can normally write to. Development tools and per-user software do this legitimately. Only the path was checked. This does not show that the folder's permissions are weak or that the service is malicious.",
         "artifact_ids": [
           "00000000-0000-0000-0000-000000000005"
         ],
@@ -711,7 +711,7 @@
           {
             "artifact_id": "00000000-0000-0000-0000-000000000005",
             "field": "path_basis",
-            "value": "The normalized path is within a captured local_appdata root; this is a lexical location hint, not an ACL or trust decision.",
+            "value": "The path is inside the Local AppData folder. Only the path was compared, not the folder's permissions.",
             "explanation": "Lexical comparison against captured endpoint roots; this is not an ACL, publisher, or trust conclusion."
           },
           {
@@ -743,9 +743,9 @@
       {
         "finding_id": "9b3adc97-9c46-55d7-82d8-bf20872ce78a",
         "rule_id": "IRS-P004",
-        "title": "Office spawned command shell",
+        "title": "Office program started a command shell",
         "severity": "medium",
-        "description": "A recognized Office basename directly parented cmd.exe with a temporally consistent link. Legitimate Office automation can launch a shell; basename evidence does not verify the publisher or establish exploitation.",
+        "description": "An Office program started a command prompt (cmd.exe), according to the parent process and start times that Windows reported. Legitimate Office automation can do this. Office was recognized by file name only, so this does not verify the publisher or prove an attack.",
         "artifact_ids": [
           "00000000-0000-0000-0000-000000000582",
           "00000000-0000-0000-0000-00000000058d"
@@ -809,7 +809,7 @@
         "rule_id": "IRS-P006",
         "title": "Process executable in TEMP",
         "severity": "medium",
-        "description": "The captured executable path is in an identified TEMP directory. Installers and updaters commonly execute there, so the location warrants review but is not a trust conclusion.",
+        "description": "The program runs from a TEMP folder. Installers and updaters often do this, so the location is a reason to look closer. It does not show whether the program can be trusted.",
         "artifact_ids": [
           "00000000-0000-0000-0000-000000000596"
         ],
@@ -826,7 +826,7 @@
           {
             "artifact_id": "00000000-0000-0000-0000-000000000596",
             "field": "path_basis",
-            "value": "The normalized path is within a captured temp root; this is a lexical location hint, not an ACL or trust decision.",
+            "value": "The path is inside the TEMP folder. Only the path was compared, not the folder's permissions.",
             "explanation": "Classifier basis; this makes no ACL, trust, or existence claim."
           },
           {
@@ -846,9 +846,9 @@
       {
         "finding_id": "268e5ec8-2180-5764-a0dd-9ba61d980e48",
         "rule_id": "IRS-P008",
-        "title": "Certutil remote forced retrieval",
+        "title": "Certutil used with a download command",
         "severity": "medium",
-        "description": "Certutil combined -urlcache and forced retrieval with a standalone HTTP(S) source. Legitimate certificate administration can fetch remote material, so review the source and workflow.",
+        "description": "Certutil was told to fetch a file from a web address (-urlcache with forced retrieval). Legitimate certificate administration can do this, so review the address and who ran the command.",
         "artifact_ids": [
           "00000000-0000-0000-0000-0000000005a0"
         ],
@@ -902,9 +902,9 @@
       {
         "finding_id": "3412a101-2845-5107-9935-047196c427e6",
         "rule_id": "IRS-R001",
-        "title": "Run-key target in a user-writable directory",
+        "title": "Startup entry runs a program from a user folder",
         "severity": "medium",
-        "description": "A Run-key command has an explicit executable or supported script target in a conventional user-writable location identified from captured roots. This is a lexical heuristic; legitimate logon software can use the same locations.",
+        "description": "A Run key is set to start a program or script from a folder that users can normally write to. Legitimate software that starts at logon uses the same folders. Only the path was checked, not the folder's permissions.",
         "artifact_ids": [
           "00000000-0000-0000-0000-000000000008"
         ],
@@ -931,7 +931,7 @@
           {
             "artifact_id": "00000000-0000-0000-0000-000000000008",
             "field": "path_basis",
-            "value": "The normalized path is within a captured appdata root; this is a lexical location hint, not an ACL or trust decision.",
+            "value": "The path is inside the AppData folder. Only the path was compared, not the folder's permissions.",
             "explanation": "Lexical comparison against captured endpoint roots; this is not an ACL, publisher, or trust conclusion."
           },
           {
@@ -965,7 +965,7 @@
         "rule_id": "IRS-R002",
         "title": "Scheduled-task target in AppData or TEMP",
         "severity": "medium",
-        "description": "One or more scheduled-task actions have an explicit executable or supported script target in conventional AppData or TEMP locations identified from captured roots. This is a lexical heuristic; legitimate per-user automation can use these locations.",
+        "description": "A scheduled task is set to start a program or script from AppData or TEMP. Legitimate per-user automation uses these folders too. Only the path was checked, not the folder's permissions.",
         "artifact_ids": [
           "00000000-0000-0000-0000-000000000006"
         ],
@@ -1004,13 +1004,13 @@
           {
             "artifact_id": "00000000-0000-0000-0000-000000000006",
             "field": "actions[0].path_basis",
-            "value": "The normalized path is within a captured appdata root; this is a lexical location hint, not an ACL or trust decision.",
+            "value": "The path is inside the AppData folder. Only the path was compared, not the folder's permissions.",
             "explanation": "Lexical comparison against captured endpoint roots; this is not an ACL, publisher, or trust conclusion."
           },
           {
             "artifact_id": "00000000-0000-0000-0000-000000000006",
             "field": "actions[1].path_basis",
-            "value": "The normalized path is within a captured temp root; this is a lexical location hint, not an ACL or trust decision.",
+            "value": "The path is inside the TEMP folder. Only the path was compared, not the folder's permissions.",
             "explanation": "Lexical comparison against captured endpoint roots; this is not an ACL, publisher, or trust conclusion."
           },
           {
@@ -1086,7 +1086,7 @@
         "rule_id": "IRS-P007",
         "title": "Process executable in AppData",
         "severity": "low",
-        "description": "The captured executable is in AppData, outside the conventional Local AppData Programs subtree and any more-specific TEMP classification. Legitimate per-user applications commonly use AppData; this lexical heuristic does not measure trust or ACLs.",
+        "description": "The program runs from AppData, outside the usual Local AppData Programs folder and outside TEMP. Legitimate per-user applications often use AppData. Only the path was checked, not the folder's permissions or whether the program can be trusted.",
         "artifact_ids": [
           "00000000-0000-0000-0000-000000000597"
         ],
@@ -1103,7 +1103,7 @@
           {
             "artifact_id": "00000000-0000-0000-0000-000000000597",
             "field": "path_basis",
-            "value": "The normalized path is within a captured appdata root; this is a lexical location hint, not an ACL or trust decision.",
+            "value": "The path is inside the AppData folder. Only the path was compared, not the folder's permissions.",
             "explanation": "Classifier basis; this makes no ACL, trust, or existence claim."
           },
           {
@@ -1429,6 +1429,33 @@
         "artifact_ids": []
       }
     ],
-    "issues": []
+    "issues": [],
+    "file_check": {
+      "state": "not_captured",
+      "read": 0,
+      "not_read": 0,
+      "reasons": {},
+      "sources_not_reached": 0
+    },
+    "malware_list": {
+      "state": "not_supplied",
+      "list_name": null,
+      "list_sha256": null,
+      "rows_accepted": 0,
+      "rows_rejected": 0,
+      "files_compared": 0,
+      "files_matched": 0
+    },
+    "defender_check": {
+      "state": "not_captured",
+      "history": "not_read",
+      "definitions_age_days": null,
+      "detections": 0,
+      "not_removed": 0,
+      "superseded": 0,
+      "allowed_list": "not_read",
+      "allowed_threats": 0,
+      "allowed_levels": []
+    }
   }
 }

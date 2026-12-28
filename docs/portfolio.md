@@ -1,6 +1,6 @@
 # My IRSnapshot design decisions and walkthrough
 
-I built IRSnapshot around a saved Windows triage snapshot so I could separate collection from analysis and reporting. The implementation includes four CLI commands, seven collection categories, thirteen behavioral rules, process and network correlation, and JSON/HTML reporting.
+I built IRSnapshot around a saved Windows triage snapshot so I could separate collection from analysis and reporting. The implementation includes four CLI commands, nine collection categories, seventeen rules, a comparison with a known-malware list, Microsoft Defender's records, process and network correlation, and JSON/HTML reporting.
 
 ## Why I chose this design
 
@@ -11,6 +11,8 @@ I built IRSnapshot around a saved Windows triage snapshot so I could separate co
 | Separate collection, analysis, correlation, and reporting | I kept these stages separate so saved snapshots can be analyzed offline and components can be tested independently. |
 | Save the snapshot before generating reports | I save the snapshot first so a later failure leaves collected evidence available for recovery. |
 | Decode `-EncodedCommand` for reading only | I wanted a flagged command to be readable without running it, so the text is shown as evidence and no rule matches on it. |
+| The malware list is supplied by the user, and nothing is looked up online | I did not want evidence from a PC under investigation to leave it. The report says which list was used, or that there was none. |
+| Defender's findings are repeated, not judged | IRSnapshot does not decide what is malware. It shows what Defender recorded and what its records do not confirm as removed. |
 | Fixed Windows queries and escaped report content | I keep captured evidence separate from executable code and presentation markup. |
 | Atomic publication and explicit overwrite protection | I preserve existing files when publication fails or a destination is already occupied. |
 
@@ -28,6 +30,7 @@ To regenerate a report from the checkout after installation:
 
 ```powershell
 .\.venv\Scripts\irsnapshot.exe report samples/review.snapshot.json --output review.html
+.\.venv\Scripts\irsnapshot.exe report samples/malware.snapshot.json --hash-list samples/known-malware-list.txt --output malware.html
 .\.venv\Scripts\irsnapshot.exe report samples/partial.snapshot.json --output partial.html
 $LASTEXITCODE # Expected: 3 for the partial-coverage sample.
 ```
@@ -36,7 +39,7 @@ Use a new output path, or explicitly pass `--overwrite` to replace an existing r
 
 ## Validation status
 
-These results are for version 1.1.0.
+These results are for version 1.1.0. Validation of 1.2.0 is pending.
 
 | Area | Recorded result |
 |---|---|
